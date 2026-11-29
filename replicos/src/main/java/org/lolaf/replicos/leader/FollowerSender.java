@@ -23,11 +23,13 @@ import org.lolaf.replicos.LeaderSettings;
 import org.lolaf.replicos.log.ReplicationLog;
 import org.lolaf.replicos.spi.RecordFlag;
 import org.lolaf.replicos.spi.ReplicationClock;
+import org.lolaf.replicos.spi.StreamReplicationMode;
 import org.lolaf.replicos.wire.*;
 import org.lolaf.ringos.idling.IdleStrategy;
 
 import java.nio.ByteBuffer;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -39,8 +41,12 @@ import java.util.function.LongSupplier;
  */
 final class FollowerSender {
 
+    private static final long NOT_HOLDING = Long.MIN_VALUE;
+
     private final FollowerConnection connection;
+    private final StreamRegistry streams;
     private final LongSupplier nodeEpoch;
+    private final long asyncBatchDelayNanos;
     private final long heartbeatIntervalNanos;
     private final long stallTimeoutNanos;
     private final IdleStrategy idleStrategy;
@@ -65,6 +71,9 @@ final class FollowerSender {
     private long lastSentRecordOffset;
     private long owedSinceNanos;
     private long filledRecordOffset;
+    private long holdingSinceNanos;
+    private volatile @Nullable Thread holdingThread;
+    private volatile boolean recordAwaited;
 
     FollowerSender(FollowerConnection connection, IOSession ioSession, LeaderSettings settings, StreamRegistry streams,
                    StreamSyncs syncs, FollowerAcks acks, LongSupplier nodeEpoch, int maxRecordFrameBytes,
@@ -73,8 +82,11 @@ final class FollowerSender {
         this.sentOffset = -1;
         this.lastSentRecordOffset = -1;
         this.filledRecordOffset = -1;
+        this.holdingSinceNanos = NOT_HOLDING;
         this.connection = connection;
+        this.streams = streams;
         this.nodeEpoch = nodeEpoch;
+        this.asyncBatchDelayNanos = settings.getAsyncBatchDelay().toNanos();
         this.heartbeatIntervalNanos = settings.getHeartbeatInterval().toNanos();
         this.stallTimeoutNanos = settings.getFollowerStallTimeout().toNanos();
         this.idleStrategy = settings.getSenderIdleStrategy().get();
@@ -97,6 +109,32 @@ final class FollowerSender {
 
     void wakeup() {
         idleStrategy.wakeup();
+        endHold();
+    }
+
+    /**
+     * A record of the stream was appended. One a write waits for this follower on ends a hold; any other leaves it.
+     * The appending thread's.
+     */
+    void wakeupForRecord(int streamKey) {
+        if (asyncBatchDelayNanos > 0 && connection.isSyncFollower()
+                && streams.get(streamKey).getReplicationMode() != StreamReplicationMode.ASYNC) {
+            recordAwaited = true;
+            endHold();
+        }
+        if (holdingThread == null) {
+            idleStrategy.wakeup();
+        }
+    }
+
+    /**
+     * Sends the held records at once: a write waits for acks, or the connection closes, or the leader hands over.
+     */
+    void endHold() {
+        Thread holding = holdingThread;
+        if (holding != null) {
+            LockSupport.unpark(holding);
+        }
     }
 
     void onWriteWatermark(boolean reached) {
@@ -245,6 +283,11 @@ final class FollowerSender {
                 continue;
             }
             startPendingSnapshot();
+            long holdNanos = holdNanos();
+            if (holdNanos > 0) {
+                hold(holdNanos);
+                continue;
+            }
             boolean sent = sendLiveBatch();
             if (isSnapshotInProgress() && connection.getState() == FollowerConnection.State.STREAMING) {
                 sendSnapshotChunk();
@@ -257,6 +300,48 @@ final class FollowerSender {
                 idleStrategy.idle();
             }
         }
+    }
+
+    /**
+     * How long to hold what the log holds unsent, for more records to fill the batch; 0 to send it now.
+     */
+    private long holdNanos() {
+        if (asyncBatchDelayNanos == 0 || isSnapshotInProgress() || takeAwaited() || replicationLog.isAppendsClosed()) {
+            holdingSinceNanos = NOT_HOLDING;
+            return 0;
+        }
+        long unsentBytes = replicationLog.getTailOffset() - reader.getOffset();
+        if (unsentBytes == 0 || unsentBytes >= batches.getBatchBytes()) {
+            holdingSinceNanos = NOT_HOLDING;
+            return 0;
+        }
+        long nowNanos = clock.nanoTime();
+        if (holdingSinceNanos == NOT_HOLDING) {
+            holdingSinceNanos = nowNanos;
+        }
+        long left = holdingSinceNanos + asyncBatchDelayNanos - nowNanos;
+        if (left <= 0) {
+            holdingSinceNanos = NOT_HOLDING;
+        }
+        return left;
+    }
+
+    private boolean takeAwaited() {
+        if (recordAwaited) {
+            recordAwaited = false;
+            return true;
+        }
+        return connection.isSyncFollower() && connection.isAckAwaited();
+    }
+
+    private void hold(long nanos) {
+        holdingThread = Thread.currentThread();
+        // set before the checks, so a wakeup after them finds the thread to unpark
+        if (!recordAwaited && !connection.isAckAwaited() && !replicationLog.isAppendsClosed()
+                && connection.getState() == FollowerConnection.State.STREAMING) {
+            LockSupport.parkNanos(nanos);
+        }
+        holdingThread = null;
     }
 
     private boolean sendLiveBatch() {

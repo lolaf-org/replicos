@@ -68,7 +68,7 @@ public final class StreamLogWriter implements StreamWriter {
                        int payloadLength) {
         long offset = replicationLog.append(logRecord.set(streamKey, contentType, flag, position, buffer, payloadIndex,
                 payloadLength), logFullWait);
-        followers.wakeSenders();
+        followers.wakeSenders(streamKey);
         long waitedNanos = logFullWait.takeWaitedNanos();
         if (waitedNanos >= 0) {
             stats.logFullWaited();

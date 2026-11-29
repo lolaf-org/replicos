@@ -36,6 +36,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -620,6 +621,47 @@ class TestFollowerConnection extends FollowerConnectionHarness {
 
         decodeAll(batch.limit(length));
         assertThat(sent.frames).containsExactly("HEARTBEAT epoch=7 tail=" + journal.getLogs().get(0).getTailOffset());
+    }
+
+    @Test
+    void aRecordNoWriteWaitsForIsHeldForTheBatchDelay() {
+        JournalStream async = journal.add("async", StreamReplicationMode.ASYNC);
+        connection = connectionOnSenderClock(journal.settings().asyncBatchDelay(Duration.ofMillis(50)), new Thread[1]);
+        connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", 0, LEADERSHIP, -1, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
+        try {
+            await().alias("the stream's announcement").until(() -> batchesSent.get() == 1);
+            async.append("");
+
+            await().during(Duration.ofMillis(100)).atMost(Duration.ofSeconds(1)).until(() -> sentRecords().isEmpty());
+            senderClock.advance(Duration.ofMillis(50));
+            await().until(() -> sentRecords().size() == 1);
+        } finally {
+            connection.disconnected();
+        }
+    }
+
+    @Test
+    void aRecordAWriteWaitsForSendsTheHeldRecordsAtOnce() {
+        JournalStream async = journal.add("async", StreamReplicationMode.ASYNC);
+        JournalStream applied = stream("applied");
+        connection = connectionOnSenderClock(journal.settings().asyncBatchDelay(Duration.ofHours(1)), new Thread[1]);
+        connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", 0, LEADERSHIP, -1, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
+        try {
+            await().alias("the streams' announcement").until(() -> batchesSent.get() == 1);
+            async.append("");
+            await().during(Duration.ofMillis(100)).atMost(Duration.ofSeconds(1)).until(() -> sentRecords().isEmpty());
+
+            applied.append("");
+            connection.wakeSender(1);
+
+            await().until(() -> sentRecords().size() == 2);
+        } finally {
+            connection.disconnected();
+        }
+    }
+
+    private List<String> sentRecords() {
+        return List.copyOf(sent.frames).stream().filter(frame -> frame.startsWith("RECORD")).collect(Collectors.toList());
     }
 
     @Test

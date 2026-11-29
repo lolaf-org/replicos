@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -204,6 +205,58 @@ class TestReplicationNode {
             assertThat(lane.getCipher()).isNull();
         });
         await().until(() -> followers.getMaxUnsentBytes() == 0 && followers.getMaxLagNanos() == 0);
+    }
+
+    @Test
+    void aSyncWriteIsNotHeldByTheAsyncBatchDelay() {
+        withLeaderHoldingAnHour(StreamReplicationMode.SYNC_APPLIED, (d, main) -> {
+            main.append("second");
+
+            assertThat(main.awaitAck(ACK_TIMEOUT)).isEqualTo(StreamWriter.Ack.ACKED);
+        });
+    }
+
+    @Test
+    void anAckWaitSendsTheRecordsTheAsyncBatchDelayHolds() {
+        withLeaderHoldingAnHour(StreamReplicationMode.ASYNC, (d, main) -> {
+            long offset = main.append("second");
+            await().during(Duration.ofMillis(100)).atMost(Duration.ofSeconds(1)).until(() -> copyB.getStored().isEmpty());
+
+            assertThat(main.getRegistered().writer().awaitAck(offset,
+                    AckWait.of(StreamReplicationMode.SYNC_APPLIED, ACK_TIMEOUT))).isEqualTo(StreamWriter.Ack.ACKED);
+            assertThat(copyB.getStored()).containsExactly("1 second");
+        });
+    }
+
+    @Test
+    void aHandOverSendsTheRecordsTheAsyncBatchDelayHolds() {
+        withLeaderHoldingAnHour(StreamReplicationMode.ASYNC, (d, main) -> {
+            main.append("second");
+
+            assertThat(d.handOver(Deadline.of(Duration.ofSeconds(1)))).containsExactly("b");
+            assertThat(copyB.getStored()).containsExactly("1 second");
+        });
+    }
+
+    private void withLeaderHoldingAnHour(StreamReplicationMode mode, BiConsumer<ReplicationNode, JournalStream> test) {
+        Journal journalD = new Journal();
+        InetSocketAddress addressD = new InetSocketAddress("localhost", TestingPorts.findFree());
+        ReplicationNode d = ReplicationNode.builder()
+                .nodeId("d")
+                .cluster(Journal.CLUSTER)
+                .leader(LeaderSettings.builder().bindAddress(addressD).asyncBatchDelay(Duration.ofHours(1)).build())
+                .logCapacity(1 << 16)
+                .build();
+        journalD.writeThrough(d);
+        try {
+            JournalStream main = journalD.add(MAIN, mode);
+            d.lead(1, stop());
+            b.follow(addressD, () -> 1, stop());
+            await().until(() -> d.followers().countInSync() == 1);
+            test.accept(d, main);
+        } finally {
+            d.close(stop());
+        }
     }
 
     @Test

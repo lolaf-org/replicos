@@ -19,6 +19,8 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.UtilityClass;
 
+import java.time.Duration;
+
 /**
  * The replication benchmarks' parameter values, named so that a result's label reads on its own: JMH records a
  * parameter's value without its name, and {@code 4 1 MEMORY} does not say which parameter is which.
@@ -109,5 +111,18 @@ public class ReplicationParams {
         WRITING_30_S(30);
 
         private final int seconds;
+    }
+
+    /**
+     * How long the sender may hold records no write waits for; see {@code LeaderSettings.asyncBatchDelay}.
+     */
+    @Getter
+    @RequiredArgsConstructor
+    public enum AsyncBatchDelay {
+        BATCH_DELAY_0(Duration.ZERO),
+        BATCH_DELAY_50_US(Duration.ofNanos(50_000)),
+        BATCH_DELAY_200_US(Duration.ofNanos(200_000));
+
+        private final Duration delay;
     }
 }

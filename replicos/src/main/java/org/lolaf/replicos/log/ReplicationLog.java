@@ -65,6 +65,7 @@ public class ReplicationLog {
     private final int maxFragmentLength;
     private Reader[] readers;
     private volatile long droppedReaders;
+    @Getter
     private volatile boolean appendsClosed;
 
     /**

@@ -114,6 +114,7 @@ public final class ReplicationServer {
         refusingFollowers = true;
         long[] tails = logs.closeAppends();
         List<FollowerConnection> connections = List.copyOf(followers.connections());
+        connections.forEach(FollowerConnection::endSenderHold);
         deadline.waitAsLongAs(() -> advanceHandOvers(connections, tails));
         Map<String, Set<Integer>> handedOverLanes = connections.stream()
                 .filter(FollowerConnection::finishHandOver)

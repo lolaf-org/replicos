@@ -23,7 +23,9 @@ The first release, extracted from the high availability of [staffix](https://git
   is in `docs/protocol.md`.
 - **Three replication modes, per stream.** `ASYNC` waits for nothing; `SYNC_RECEIVED` and `SYNC_APPLIED` let a write
   wait until a follower received or applied it. The wait has a timeout, and tells a timed-out write from one with no
-  follower in sync.
+  follower in sync. `LeaderSettings.asyncBatchDelay` lets the leader hold the records no write waits for, so it
+  sends them in fewer, larger writes: far less CPU under load, for an `ASYNC` follower up to that delay further
+  behind.
 - **Snapshots catch up a follower missing history** while the stream keeps being written. `resync` sends a stream
   again from scratch.
 - **A stream can start over.** A record appended with `RecordFlag.RESET` restarts the stream's positions, and each

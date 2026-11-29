@@ -141,12 +141,16 @@ public final class Followers {
         }
     }
 
+    boolean isAckAwaited() {
+        return waiting.get() > 0;
+    }
+
     /**
      * After a write to the log: wakes the senders parked waiting for one.
      */
-    void wakeSenders() {
+    void wakeSenders(int streamKey) {
         for (FollowerConnection connection : connections) {
-            connection.wakeSender();
+            connection.wakeSender(streamKey);
         }
     }
 
@@ -227,6 +231,9 @@ public final class Followers {
         }
         idle.reset();
         waiting.incrementAndGet();
+        for (FollowerConnection connection : connections) {
+            connection.endSenderHold();
+        }
         try {
             while ((ack = ackOf(streamKey, offset, received, quorum, timeoutNanos, startNanos)) == null) {
                 idle.idle();

@@ -76,6 +76,16 @@ public class LeaderSettings {
     @NonNull
     Duration followerStallTimeout = Duration.ofSeconds(10);
     /**
+     * How long a follower's sender may hold the records it read, so that more of them go in one batch: fewer, larger
+     * writes spare both sides CPU under load. A record of a stream a write waits for this follower on, or any record
+     * while a {@link StreamWriter#awaitAck} waits, is sent at once, so only what no write waits for is held: an
+     * {@code ASYNC} follower is then up to the delay further behind, and a failover may lose up to the delay more of its
+     * writes. Zero, the default, sends every record as soon as the sender reads it.
+     */
+    @Builder.Default
+    @NonNull
+    Duration asyncBatchDelay = Duration.ZERO;
+    /**
      * The send buffers per follower lane, a power of two of at least 2; with all of them in flight the sender waits
      * for one. More help a follower far away.
      */

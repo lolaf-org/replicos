@@ -18,6 +18,7 @@ package org.lolaf.replicos.leader;
 import org.lolaf.betty.api.io.IOSession;
 import org.lolaf.betty.api.io.IOWriter.MessageSentCallback;
 import org.lolaf.replicos.CatchUp;
+import org.lolaf.replicos.LeaderSettings;
 import org.lolaf.replicos.encryption.ConnectionEncryptionKeys;
 import org.lolaf.replicos.encryption.KeyExchange;
 import org.lolaf.replicos.journal.Journal;
@@ -271,9 +272,16 @@ abstract class FollowerConnectionHarness {
     }
 
     FollowerConnection connectionStallingAfter(Duration stallTimeout, Thread[] sender) {
+        return connectionOnSenderClock(journal.settings().followerStallTimeout(stallTimeout), sender);
+    }
+
+    /**
+     * Its sender started on {@code sender}, on {@link #senderClock}, a heartbeat an hour apart.
+     */
+    FollowerConnection connectionOnSenderClock(LeaderSettings.LeaderSettingsBuilder settings, Thread[] sender) {
         IdleStrategy idles = countingIdles();
-        return new FollowerConnection(ioSession, journal.settings().heartbeatInterval(Duration.ofHours(1))
-                .followerStallTimeout(stallTimeout).senderIdleStrategy(() -> idles).build(), journal.getStreams(), journal.getLogs(),
+        return new FollowerConnection(ioSession, settings.heartbeatInterval(Duration.ofHours(1))
+                .senderIdleStrategy(() -> idles).build(), journal.getStreams(), journal.getLogs(),
                 () -> EPOCH, LEADERSHIP, "leader-a", CatchUp.fullCopy(), stats, loop -> {
             sender[0] = new Thread(loop);
             sender[0].start();

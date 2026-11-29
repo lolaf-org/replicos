@@ -283,8 +283,16 @@ public final class FollowerConnection implements FrameHandler {
         }
     }
 
-    void wakeSender() {
-        sender.wakeup();
+    void wakeSender(int streamKey) {
+        sender.wakeupForRecord(streamKey);
+    }
+
+    void endSenderHold() {
+        sender.endHold();
+    }
+
+    boolean isAckAwaited() {
+        return followers.isAckAwaited();
     }
 
     /**

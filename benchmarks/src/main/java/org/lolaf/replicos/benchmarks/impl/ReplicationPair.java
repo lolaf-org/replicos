@@ -60,13 +60,14 @@ public final class ReplicationPair implements AutoCloseable {
     /**
      * Returns once the follower holds every stream in sync.
      *
-     * @param leaderMetrics null for none
+     * @param leaderMetrics   null for none
+     * @param asyncBatchDelay null for none
      */
     @Builder(builderMethodName = "builder", buildMethodName = "start")
     private static ReplicationPair start(int streamCount, StreamReplicationMode mode, int payloadBytes,
                                          ReplicationParams.FollowerSink followerSink, int lanes, int sinkWriterThreads,
                                          ReplicationParams.Waiting waiting, ReplicationEncryptionSettings encryption,
-                                         ReplicationMetrics leaderMetrics) {
+                                         ReplicationMetrics leaderMetrics, Duration asyncBatchDelay) {
         BenchmarkStreams streams = new BenchmarkStreams(streamCount, mode, payloadBytes);
         BenchmarkSinks sinks;
         try {
@@ -78,7 +79,8 @@ public final class ReplicationPair implements AutoCloseable {
         boolean spin = waiting == ReplicationParams.Waiting.SPIN;
         LeaderSettings.LeaderSettingsBuilder leaderSettings = LeaderSettings.builder()
                 .bindAddress(leaderAddress)
-                .lanes(lanes);
+                .lanes(lanes)
+                .asyncBatchDelay(asyncBatchDelay == null ? Duration.ZERO : asyncBatchDelay);
         FollowerSettings.FollowerSettingsBuilder followerSettings = FollowerSettings.builder()
                 .sinks(sinks)
                 .sinkWriterThreads(sinkWriterThreads);

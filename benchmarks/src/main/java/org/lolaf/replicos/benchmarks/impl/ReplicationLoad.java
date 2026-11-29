@@ -66,6 +66,8 @@ public class ReplicationLoad {
     CipherParams.Encryption encryption;
     @Param({"PROVIDER_JDK"})
     CipherParams.CryptoProvider provider;
+    @Param({"BATCH_DELAY_0"})
+    ReplicationParams.AsyncBatchDelay asyncBatchDelay;
     private ReplicationPair pair;
     private BenchmarkStream[] written;
     private ByteBuffer payload;
@@ -99,6 +101,7 @@ public class ReplicationLoad {
                 .waiting(waiting)
                 .encryption(encryption.settings(provider.install()))
                 .leaderMetrics(leaderMetrics)
+                .asyncBatchDelay(asyncBatchDelay.getDelay())
                 .start();
         written = new BenchmarkStream[streams.getCount()];
         for (int key = 0; key < written.length; key++) {

@@ -87,6 +87,10 @@ sequenceDiagram
   every follower is one. A second connection claiming a node id already connected is refused, `DUPLICATE_NODE_ID`,
   unless the first has acked nothing for two heartbeats: that is the follower reconnecting before the leader saw its
   connection go, and the first is closed as `STALLED`.
+- **Batching.** The sender sends whatever the ring holds as soon as it reads it, so under a steady load a batch is
+  often one record, one socket write. `LeaderSettings.asyncBatchDelay` lets it hold the records no write waits for,
+  for up to that delay, so more go in one write: an `ASYNC` follower is then up to the delay further behind. A record
+  of a stream a `SYNC` write waits for this follower on, or any `awaitAck`, sends what is held at once.
 - A follower moves its **lane position**, the leadership and log offset of the last record it wrote, only after
   `writePending`, so it never claims more than its sinks hold. The lane position is kept in memory: see
   [section 5](#5-what-triggers-a-snapshot).
