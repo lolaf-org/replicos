@@ -18,6 +18,7 @@ package org.lolaf.replicos.follower;
 import org.lolaf.betty.api.io.IOSession;
 import org.lolaf.replicos.wire.FrameCipher;
 import org.lolaf.replicos.wire.WireFormat;
+import org.lolaf.ringos.Deadline;
 
 import java.nio.ByteBuffer;
 
@@ -48,5 +49,10 @@ public final class OnNetworkThreadAnswerSender implements AnswerSender {
     public void sendKeyConfirmation(ByteBuffer frame, int length, FrameCipher sealer) {
         send(frame, length);
         this.sealer = sealer;
+    }
+
+    @Override
+    public void stopAfterAnswers(Deadline flush) {
+        ioSession.stop(flush);
     }
 }

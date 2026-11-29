@@ -16,6 +16,7 @@
 package org.lolaf.replicos.follower;
 
 import org.lolaf.replicos.wire.FrameCipher;
+import org.lolaf.ringos.Deadline;
 
 import java.nio.ByteBuffer;
 
@@ -48,4 +49,11 @@ public interface AnswerSender {
      * @param sealer seals the frames after it, for the connection's life
      */
     void sendKeyConfirmation(ByteBuffer frame, int length, FrameCipher sealer);
+
+    /**
+     * Stops the connection once every answer sent before is, so a hang up does not drop a last answer still queued.
+     *
+     * @param flush how long the stop waits for the answers to reach the socket
+     */
+    void stopAfterAnswers(Deadline flush);
 }

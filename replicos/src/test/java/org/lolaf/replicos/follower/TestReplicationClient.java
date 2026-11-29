@@ -389,6 +389,16 @@ class TestReplicationClient {
     }
 
     @Test
+    void aFollowerAnswersTheHandOverBeforeItHangsUp() {
+        connect();
+        inSync();
+        leaderMain.append("second");
+
+        assertThat(server.handOver(Deadline.of(ACK_TIMEOUT))).containsExactly("follower-b");
+        assertThat(main.getWrites()).endsWith("2 second");
+    }
+
+    @Test
     void aStreamWhoseStorageTheFollowerSharesIsRefusedAndNotWaitedFor() {
         replica.configure(MAIN, "leader-storage");
         connect();

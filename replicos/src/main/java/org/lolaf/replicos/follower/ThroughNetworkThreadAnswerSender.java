@@ -19,6 +19,7 @@ import org.lolaf.betty.api.io.IOSession;
 import org.lolaf.replicos.wire.FrameCipher;
 import org.lolaf.replicos.wire.FrameEncoder;
 import org.lolaf.replicos.wire.WireFormat;
+import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.rb.ByteFrameHandler;
 import org.lolaf.ringos.rb.ByteRingBuffer;
 import org.lolaf.ringos.rb.ByteRingBufferFactory;
@@ -35,6 +36,8 @@ final class ThroughNetworkThreadAnswerSender implements AnswerSender, ByteFrameH
     private static final int CAPACITY = 64 << 10;
     private static final int ANSWER = 0;
     private static final int KEY_CONFIRMATION = 1;
+    private static final int STOP = 2;
+    private static final ByteBuffer NO_BYTES = ByteBuffer.allocate(0);
 
     private final IOSession ioSession;
     private final ByteRingBuffer answers;
@@ -42,6 +45,7 @@ final class ThroughNetworkThreadAnswerSender implements AnswerSender, ByteFrameH
     private final AtomicBoolean sendScheduled;
     private FrameCipher sealer;
     private volatile FrameCipher nextSealer;
+    private volatile Deadline stopFlush;
 
     ThroughNetworkThreadAnswerSender(IOSession ioSession) {
         this.answers = ByteRingBufferFactory.queue(CAPACITY);
@@ -50,6 +54,7 @@ final class ThroughNetworkThreadAnswerSender implements AnswerSender, ByteFrameH
         this.ioSession = ioSession;
         this.sealer = FrameCipher.CLEAR;
         this.nextSealer = FrameCipher.CLEAR;
+        this.stopFlush = Deadline.immediate();
     }
 
     @Override
@@ -70,6 +75,12 @@ final class ThroughNetworkThreadAnswerSender implements AnswerSender, ByteFrameH
     @Override
     public void send(ByteBuffer frame, int length) {
         queue(ANSWER, frame, length);
+    }
+
+    @Override
+    public void stopAfterAnswers(Deadline flush) {
+        stopFlush = flush;
+        queue(STOP, NO_BYTES, 0);
     }
 
     private void queue(int type, ByteBuffer frame, int length) {
@@ -96,6 +107,10 @@ final class ThroughNetworkThreadAnswerSender implements AnswerSender, ByteFrameH
 
     @Override
     public void onFrame(int type, ByteBuffer buffer, int index, int length) {
+        if (type == STOP) {
+            ioSession.stop(stopFlush);
+            return;
+        }
         ByteBuffer frame = ioSession.borrow(length + WireFormat.TAG_BYTES);
         FrameEncoder.copy(buffer, index, frame, 0, length);
         ioSession.send(frame.position(sealer.seal(frame, 0, length)), true);

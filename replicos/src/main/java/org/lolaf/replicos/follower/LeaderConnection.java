@@ -346,7 +346,7 @@ public final class LeaderConnection implements FrameHandler {
             followerStreams.getStats().getCloses().closed(reason);
         }
         state = State.CLOSED;
-        ioSession.stop(handedOver ? Deadline.of(CLOSE_FLUSH) : Deadline.immediate());
+        answers.stopAfterAnswers(handedOver ? Deadline.of(CLOSE_FLUSH) : Deadline.immediate());
     }
 
     private void answerHandOver() {
@@ -577,7 +577,7 @@ public final class LeaderConnection implements FrameHandler {
         state = State.CLOSED;
         ByteBuffer frame = answers.claim(FrameEncoder.bytesWith(FrameType.CLOSE, shortText));
         answers.send(frame, FrameEncoder.close(frame, 0, nodeEpoch.getAsLong(), reason, shortText));
-        ioSession.stop(Deadline.of(CLOSE_FLUSH));
+        answers.stopAfterAnswers(Deadline.of(CLOSE_FLUSH));
     }
 
     /**
