@@ -38,6 +38,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
@@ -560,6 +561,19 @@ class TestReplicationNode {
         assertThat(b.leader().getStream(MAIN)).as("the copy is the application's now").isNull();
         assertThat(a.isLeading()).isFalse();
         await().until(() -> a.leader().isConnected() && b.followers().countConnected() == 1);
+    }
+
+    @Test
+    void aLeaderRefusesAppendsFromItsHandOverUntilItLeadsAgain() {
+        JournalStream main = aLeadsBInSync();
+
+        assertThat(a.handOver(stop())).containsExactly("b");
+
+        assertThatThrownBy(() -> main.append("after the hand over")).isInstanceOf(IllegalStateException.class);
+        a.standDown(stop());
+        assertThatThrownBy(() -> main.append("stood down")).isInstanceOf(IllegalStateException.class);
+        a.lead(1, stop());
+        assertThatCode(() -> main.append("leading again")).doesNotThrowAnyException();
     }
 
     @Test

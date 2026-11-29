@@ -146,7 +146,7 @@ public final class ReplicationStats {
             return notEnoughFollowers.get();
         }
 
-        void count(StreamWriter.Ack ack) {
+        StreamWriter.Ack count(StreamWriter.Ack ack) {
             if (ack == StreamWriter.Ack.TIMED_OUT) {
                 timedOut.incrementAndGet();
             } else if (ack == StreamWriter.Ack.NO_FOLLOWER_IN_SYNC) {
@@ -154,6 +154,7 @@ public final class ReplicationStats {
             } else if (ack == StreamWriter.Ack.NOT_ENOUGH_FOLLOWERS) {
                 notEnoughFollowers.incrementAndGet();
             }
+            return ack;
         }
     }
 }

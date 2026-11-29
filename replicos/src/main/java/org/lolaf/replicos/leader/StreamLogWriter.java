@@ -88,9 +88,7 @@ public final class StreamLogWriter implements StreamWriter {
             followers.addWaiter(ackIdle);
             waiterAdded = true;
         }
-        Ack ack = followers.awaitAck(streamKey, offset, wait, ackIdle);
-        ackCounts.count(ack);
-        return ack;
+        return ackCounts.count(followers.awaitAck(streamKey, offset, wait, ackIdle));
     }
 
     @Override

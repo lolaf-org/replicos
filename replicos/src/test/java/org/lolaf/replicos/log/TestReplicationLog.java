@@ -38,6 +38,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -301,6 +302,75 @@ class TestReplicationLog {
 
         assertThat(failure.get()).isNull();
         assertThat(read).isEqualTo(streams * recordsPerStream);
+    }
+
+    @Test
+    void aClosedLogRefusesAppendsUntilOpenedAgainAndItsReadersSeeNothingRefused() {
+        ReplicationLog.Reader reader = log.newReader(true, () -> {
+        });
+        log.append(TestingLogFragments.entry(record, 1, 1, message("kept")), wait);
+
+        long tail = log.closeAppends();
+
+        assertThat(tail).isEqualTo(log.getTailOffset());
+        assertThatThrownBy(() -> log.append(TestingLogFragments.entry(record, 1, 2, message("refused")), wait))
+                .isInstanceOf(IllegalStateException.class);
+        readAsFrame(reader);
+        assertThat(reader.readInto(frame, 0)).as("the refused append left nothing to read").isNegative();
+        assertThat(reader.getOffset()).isGreaterThanOrEqualTo(tail);
+        log.openAppends();
+        log.append(TestingLogFragments.entry(record, 1, 2, message("again")), wait);
+        readAsFrame(reader);
+        assertThat(handler.frames).hasSize(2).allMatch(frame -> !frame.contains("refused"));
+    }
+
+    /**
+     * Whichever side of the close an append lands, it is either before the tail the close returns or refused.
+     */
+    @Test
+    @Timeout(60)
+    void everyAppendRacingTheCloseIsBeforeItsTailOrRefused() throws InterruptedException {
+        for (int round = 0; round < 200; round++) {
+            ReplicationLog racing = new ReplicationLog(1 << 20);
+            int streams = 4;
+            AtomicLongArray lastAppended = new AtomicLongArray(streams);
+            CountDownLatch start = new CountDownLatch(1);
+            List<Thread> writers = new ArrayList<>();
+            for (int s = 0; s < streams; s++) {
+                int streamKey = s;
+                lastAppended.set(s, -1);
+                writers.add(new Thread(() -> {
+                    LogRecord own = new LogRecord();
+                    LogFullWait ownWait = new LogFullWait(Duration.ofSeconds(1), ReplicationClock.SYSTEM);
+                    awaitQuietly(start);
+                    try {
+                        for (int position = 0; ; position++) {
+                            lastAppended.set(streamKey, racing.append(TestingLogFragments.entry(own, streamKey,
+                                    position, message(MESSAGE)), ownWait));
+                        }
+                    } catch (IllegalStateException closed) {
+                        assertThat(closed).hasMessageContaining("handed over");
+                    }
+                }));
+            }
+            writers.forEach(Thread::start);
+            start.countDown();
+            for (int s = 0; s < streams; s++) {
+                while (lastAppended.get(s) < 0) {
+                    Thread.onSpinWait();
+                }
+            }
+
+            long tail = racing.closeAppends();
+            for (Thread writer : writers) {
+                writer.join();
+            }
+
+            for (int s = 0; s < streams; s++) {
+                assertThat(lastAppended.get(s)).isLessThan(tail);
+            }
+            assertThat(racing.getTailOffset()).isGreaterThanOrEqualTo(tail);
+        }
     }
 
     @Test

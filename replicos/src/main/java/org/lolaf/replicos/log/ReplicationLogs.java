@@ -54,6 +54,25 @@ public final class ReplicationLogs {
     }
 
     /**
+     * See {@link ReplicationLog#closeAppends()}.
+     *
+     * @return each lane's tail, by lane
+     */
+    public long[] closeAppends() {
+        long[] tails = new long[logs.length];
+        for (int lane = 0; lane < logs.length; lane++) {
+            tails[lane] = logs[lane].closeAppends();
+        }
+        return tails;
+    }
+
+    public void openAppends() {
+        for (ReplicationLog log : logs) {
+            log.openAppends();
+        }
+    }
+
+    /**
      * The same for every lane, whose logs all have one capacity.
      */
     public int getMaxRecordFrameBytes() {

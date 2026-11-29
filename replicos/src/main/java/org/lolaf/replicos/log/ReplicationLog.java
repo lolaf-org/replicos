@@ -49,12 +49,8 @@ public class ReplicationLog {
         }
     };
 
-    private static final ByteTranslator<LogRecord> ENCODE = (buffer, index, length, logRecord) ->
-            FrameEncoder.recordBody(buffer, index, logRecord.getStreamKey(), logRecord.getContentType(),
-                    (byte) (logRecord.getFlags() | logRecord.getFragmentFlags()), logRecord.getPosition(),
-                    logRecord.getBuffer(), logRecord.getFragmentIndex(), logRecord.getFragmentLength());
-
     private final BroadcastByteRingBuffer ring;
+    private final ByteTranslator<LogRecord> encode;
     /**
      * The longest payload a record can carry, in fragments past {@link #getMaxFragmentLength()}: half the log, so the
      * other half still holds the records a follower had not read when it was written.
@@ -74,6 +70,11 @@ public class ReplicationLog {
      * Counts the readers dropped, so writers that gave up together drop one reader, not one each.
      */
     private volatile long drops;
+    /**
+     * Read by every append under the ring's writers' lock, so an append either lands before {@link #closeAppends()}
+     * reads the tail or is refused.
+     */
+    private volatile boolean appendsClosed;
 
     /**
      * @param capacity bytes, a power of two of at least 1024
@@ -81,6 +82,7 @@ public class ReplicationLog {
     public ReplicationLog(int capacity) {
         this.readers = new Reader[0];
         this.ring = ByteRingBufferFactory.broadcast(capacity, ProducerType.MULTI);
+        this.encode = this::encode;
         this.maxPayloadLength = ring.getCapacity() / 2;
         this.maxFragmentLength = ring.getMaxPayloadLength() - FrameEncoder.recordBodyBytes(0);
     }
@@ -101,6 +103,8 @@ public class ReplicationLog {
      * @param logFullWait how long to wait for a sync follower's reader a whole log behind, the appending thread's own
      * @return the offset of the record, or of the payload's last fragment
      * @throws IllegalArgumentException for a payload longer than {@link #getMaxPayloadLength()}
+     * @throws IllegalStateException    once {@link #closeAppends() closed}, the record left out; a follower assembles a
+     *                                  long payload whole, so the fragments appended before the close are never applied
      */
     public long append(LogRecord logRecord, RetryStrategy logFullWait) {
         int payloadLength = logRecord.getPayloadLength();
@@ -126,7 +130,7 @@ public class ReplicationLog {
         long dropsBefore = drops;
         RetryStrategy wait = NO_WAIT;
         long offset;
-        while ((offset = ring.writeRetrying(RECORD, length, ENCODE, logRecord, wait)) == BroadcastByteRingBuffer.GATED) {
+        while ((offset = ring.writeRetrying(RECORD, length, encode, logRecord, wait)) == BroadcastByteRingBuffer.GATED) {
             if (dropSlowestReader(dropsBefore, wait == logFullWait)) {
                 dropsBefore = drops;
                 wait = NO_WAIT;
@@ -135,6 +139,18 @@ public class ReplicationLog {
             }
         }
         return offset;
+    }
+
+    /**
+     * A refusal throws through the ring, which leaves the frame as padding.
+     */
+    private void encode(ByteBuffer buffer, int index, int length, LogRecord logRecord) {
+        if (appendsClosed) {
+            throw new IllegalStateException("The leader handed over: it takes no append until it leads again");
+        }
+        FrameEncoder.recordBody(buffer, index, logRecord.getStreamKey(), logRecord.getContentType(),
+                (byte) (logRecord.getFlags() | logRecord.getFragmentFlags()), logRecord.getPosition(),
+                logRecord.getBuffer(), logRecord.getFragmentIndex(), logRecord.getFragmentLength());
     }
 
     /**
@@ -165,6 +181,26 @@ public class ReplicationLog {
         }
         slowest.onDropped.run();
         return true;
+    }
+
+    /**
+     * Refuses every append from now on, for a leader handing over.
+     *
+     * @return the tail once every append let in before has written: a follower sent up to it holds every record
+     */
+    public long closeAppends() {
+        appendsClosed = true;
+        // opened for the writers' lock it takes, held by an append from its check of the flag until it published
+        ByteRingReader atTail = ring.newGatingReader();
+        atTail.close();
+        return atTail.getPosition();
+    }
+
+    /**
+     * Takes appends again, for a new leadership.
+     */
+    public void openAppends() {
+        appendsClosed = false;
     }
 
     /**

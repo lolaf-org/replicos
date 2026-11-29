@@ -42,6 +42,8 @@ public interface StreamWriter extends AutoCloseable {
      * @param payloadLength 0 for no payload; longer than a frame, it is sent in fragments
      * @return the offset in the log of the record, or of a long payload's last fragment, for {@link #awaitAck}
      * @throws IllegalArgumentException for a payload longer than {@link #getMaxPayloadLength()}, left out of the log
+     * @throws IllegalStateException    from {@link ReplicationNode#handOver} until the node leads again, the record
+     *                                  left out of the log so that no follower told it holds everything lacks it
      */
     long append(byte contentType, RecordFlag flag, long position, @Nullable ByteBuffer buffer, int payloadIndex,
                 int payloadLength);

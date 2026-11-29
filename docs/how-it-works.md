@@ -222,7 +222,8 @@ sequenceDiagram
 ```
 
 `handOver()` on a clean stop lets the promoted node know it lost no write, and returns the followers sent the whole
-log and the hand over on every lane: promote one of them. Without it, after a crash, the promoted node holds what it
+log and the hand over on every lane: promote one of them. From then until the node leads again, an append throws
+`IllegalStateException`, so no write lands after the followers were told they hold everything. Without it, after a crash, the promoted node holds what it
 had received, and anything the old leader wrote after that is lost to the new leadership.
 
 Promote a sync follower in sync: it holds every write a `SYNC` append was acknowledged for. Any other node, a

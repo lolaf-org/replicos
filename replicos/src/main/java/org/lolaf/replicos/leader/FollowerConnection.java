@@ -526,19 +526,20 @@ public final class FollowerConnection implements FrameHandler {
     }
 
     /**
-     * For a leader stopping cleanly, its writers already stopped: waits for every record of the log to be sent, then
-     * closes with {@link CloseReason#SHUTDOWN}. Arriving after them on the same connection, it tells the follower it
+     * For a leader stopping cleanly, its log refusing appends: waits for every record before {@code tail} to be sent,
+     * then closes with {@link CloseReason#SHUTDOWN}. Arriving after them on the same connection, it tells the follower it
      * holds everything, so the follower takes over knowing it lost no write. Returns once the follower hung up
      * on it, so it has read it before leadership moves. When the deadline passes first, the connection is dropped.
      *
+     * @param tail the log's once it refused appends; a refused append's padding may take the sender past it
      * @return whether the follower read it
      */
-    boolean handOver(Deadline deadline) {
+    boolean handOver(long tail, Deadline deadline) {
         if (state != State.STREAMING) {
             return false;
         }
-        boolean sentAll = deadline.waitAsLongAs(() -> state == State.STREAMING
-                && sender.getSentOffset() != replicationLog.getTailOffset()) && state == State.STREAMING;
+        boolean sentAll = deadline.waitAsLongAs(() -> state == State.STREAMING && sender.getSentOffset() < tail)
+                && state == State.STREAMING;
         sender.stop();
         boolean senderStopped = deadline.waitAsLongAs(sender::isRunning);
         if (!sentAll || !senderStopped) {

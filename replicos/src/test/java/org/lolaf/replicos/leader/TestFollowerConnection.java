@@ -670,7 +670,7 @@ class TestFollowerConnection extends FollowerConnectionHarness {
         fill();
         followerHangsUpOnClose();
 
-        assertThat(connection.handOver(Deadline.of(Duration.ofSeconds(1)))).isTrue();
+        assertThat(connection.handOver(journal.getLogs().get(0).closeAppends(), Deadline.of(Duration.ofSeconds(1)))).isTrue();
 
         assertThat(sent.frames).last().asString().startsWith("CLOSE epoch=7 SHUTDOWN");
         assertThat(connection.getState()).isEqualTo(FollowerConnection.State.CLOSED);
@@ -683,7 +683,7 @@ class TestFollowerConnection extends FollowerConnectionHarness {
         connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", EPOCH, LEADERSHIP, 0, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
         fill();
 
-        assertThat(connection.handOver(Deadline.of(Duration.ofMillis(50)))).isFalse();
+        assertThat(connection.handOver(journal.getLogs().get(0).closeAppends(), Deadline.of(Duration.ofMillis(50)))).isFalse();
 
         assertThat(sent.frames).last().asString().startsWith("CLOSE epoch=7 SHUTDOWN");
         verify(ioSession).stop(any(Deadline.class));
@@ -707,7 +707,7 @@ class TestFollowerConnection extends FollowerConnectionHarness {
         connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", EPOCH, LEADERSHIP, 0, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
         stream.append("");
 
-        assertThat(connection.handOver(Deadline.of(Duration.ofMillis(50)))).isFalse();
+        assertThat(connection.handOver(journal.getLogs().get(0).closeAppends(), Deadline.of(Duration.ofMillis(50)))).isFalse();
 
         assertThat(sent.frames).noneMatch(frame -> frame.startsWith("CLOSE"));
         assertThat(connection.getState()).isEqualTo(FollowerConnection.State.CLOSED);

@@ -246,7 +246,8 @@ public final class Followers {
         int inSync = 0;
         int waitedFor = 0;
         int acked = 0;
-        for (FollowerConnection connection : connections) {
+        FollowerConnection[] localConnections = connections;
+        for (FollowerConnection connection : localConnections) {
             if (connection.isSyncFollowerInSync(streamKey)) {
                 inSync++;
                 if (!connection.getAcks().isOverdue()) {
@@ -271,7 +272,7 @@ public final class Followers {
             return Ack.ACKED;
         }
         if (timeoutNanos != 0 && clock.nanoTime() - startNanos >= timeoutNanos) {
-            for (FollowerConnection connection : connections) {
+            for (FollowerConnection connection : localConnections) {
                 if (connection.isSyncFollowerInSync(streamKey) && ackedOffset(connection, received) < offset) {
                     connection.getAcks().overdue(offset);
                 }

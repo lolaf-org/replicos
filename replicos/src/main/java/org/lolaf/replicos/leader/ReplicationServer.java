@@ -80,6 +80,7 @@ public final class ReplicationServer {
     }
 
     public void start() {
+        logs.openAppends();
         ioWorkers = IOWorkersGroupSettings.builder().id("replication-leader")
                 .ioThreadGroup(IOWorkersGroupSettings.IOThreadGroup.builder().selectStrategy(selectStrategy)
                         .ioThreadCount(logs.count()).build())
@@ -104,15 +105,18 @@ public final class ReplicationServer {
     }
 
     /**
-     * Hands over to every follower, for a leader stopping cleanly; see {@link FollowerConnection#handOver(Deadline)}.
-     * Once a lane of a follower was told, the server refuses the followers connecting.
+     * Hands over to every follower, for a leader stopping cleanly; see {@link FollowerConnection#handOver}. Refuses
+     * appends first, until the next leadership {@link #start() starts}, so the tail each follower is sent up to is the
+     * last. Once a lane of a follower was told, the server refuses the followers connecting.
      *
      * @return the ids of the followers sent the whole log and the hand over on each of their lanes
      */
     public Set<String> handOver(Deadline deadline) {
         handedOver = true;
+        long[] tails = logs.closeAppends();
         Map<String, Set<Integer>> toldLanes = followers.connections().stream()
-                .filter(connection -> connection.handOver(deadline) && connection.getFollowerId() != null)
+                .filter(connection -> connection.handOver(tails[connection.getLane()], deadline)
+                        && connection.getFollowerId() != null)
                 .collect(Collectors.groupingBy(FollowerConnection::getFollowerId,
                         Collectors.mapping(FollowerConnection::getLane, Collectors.toSet())));
         handedOver = !toldLanes.isEmpty();
