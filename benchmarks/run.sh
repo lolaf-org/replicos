@@ -38,3 +38,5 @@ run "$PAIR_CPUS" ReplicationRttBenchmark-encryption ReplicationRttBenchmark -p m
     -p followerSink=SINK_MEMORY -p encryption=CLEAR,AES_GCM_256,AES_CTR_HMAC_SHA256,CHACHA20_HMAC_SHA256
 
 run "$PAIR_CPUS" ReplicationLoadBenchmark ReplicationLoadBenchmark
+run "$PAIR_CPUS" ReplicationLoadBenchmark-batch-delay ReplicationLoadBenchmark -p mode=ASYNC -p streams=STREAMS_4 \
+    -p rate=RATE_200000_PER_S,RATE_400000_PER_S -p asyncBatchDelay=BATCH_DELAY_0,BATCH_DELAY_50_US,BATCH_DELAY_200_US
