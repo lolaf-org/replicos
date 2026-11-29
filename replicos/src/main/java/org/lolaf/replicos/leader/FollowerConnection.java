@@ -59,7 +59,7 @@ import java.util.function.LongSupplier;
 public final class FollowerConnection implements FrameHandler {
 
     private static final Duration CLOSE_FLUSH = Duration.ofSeconds(1);
-    private static final long NOT_HANDED_OVER = Long.MIN_VALUE;
+    private static final long NO_ANSWER = Long.MIN_VALUE;
     private static final AtomicReferenceFieldUpdater<FollowerConnection, State> STATE =
             AtomicReferenceFieldUpdater.newUpdater(FollowerConnection.class, State.class, "state");
     private static final AtomicReferenceFieldUpdater<FollowerConnection, PendingClose> PENDING_CLOSE =
@@ -94,7 +94,7 @@ public final class FollowerConnection implements FrameHandler {
     @Getter
     private volatile State state;
     private volatile boolean followerHungUp;
-    private volatile long handedOverOffset;
+    private volatile long handOverAnsweredOffset;
     private boolean handOverSent;
     @Getter
     private volatile @Nullable String followerId;
@@ -119,7 +119,7 @@ public final class FollowerConnection implements FrameHandler {
         this.catchUpNanos = -1;
         this.outOfSyncSinceNanos = new AtomicLong(-1);
         this.state = State.AWAITING_HELLO;
-        this.handedOverOffset = NOT_HANDED_OVER;
+        this.handOverAnsweredOffset = NO_ANSWER;
         this.handOverSent = false;
         this.ioSession = ioSession;
         this.address = String.valueOf(ioSession.getSocketAddress());
@@ -279,7 +279,7 @@ public final class FollowerConnection implements FrameHandler {
     @Override
     public void onHandedOver(long epoch, long appliedOffset) {
         if (epoch == nodeEpoch.getAsLong()) {
-            handedOverOffset = appliedOffset;
+            handOverAnsweredOffset = appliedOffset;
         }
     }
 
@@ -524,7 +524,7 @@ public final class FollowerConnection implements FrameHandler {
                 return false;
             }
         }
-        return handedOverOffset == NOT_HANDED_OVER && !followerHungUp;
+        return handOverAnsweredOffset == NO_ANSWER && !followerHungUp;
     }
 
     /**
@@ -536,8 +536,8 @@ public final class FollowerConnection implements FrameHandler {
      */
     boolean finishHandOver() {
         if (!handOverSent) {
-            log.warn("Follower {} was not sent every record before the deadline: it will not take over as handed over",
-                    followerId);
+            log.warn("Follower {} was not sent every record before the deadline or its connection dropped: it will not"
+                    + " take over as handed over", followerId);
             if (markClosed()) {
                 stats.getCloses().disconnected();
             }
@@ -545,8 +545,8 @@ public final class FollowerConnection implements FrameHandler {
             return false;
         }
         ioSession.stop(Deadline.of(CLOSE_FLUSH));
-        long answeredOffset = handedOverOffset;
-        if (answeredOffset == NOT_HANDED_OVER) {
+        long answeredOffset = handOverAnsweredOffset;
+        if (answeredOffset == NO_ANSWER) {
             log.warn("Follower {} did not answer the hand over before it hung up or the deadline passed: it may not"
                     + " take over as handed over", followerId);
             return false;

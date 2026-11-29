@@ -153,11 +153,11 @@ final class LanePositions {
             position.lastAppliedOffset = position.pendingOffset;
             return;
         }
-        position.changes++;
+        position.changeSequence++;
         position.lastAppliedEpoch = position.pendingEpoch;
         position.lastAppliedLeadership = position.pendingLeadership;
         position.lastAppliedOffset = position.pendingOffset;
-        position.changes++;
+        position.changeSequence++;
     }
 
     private Position position(int lane) {
@@ -166,11 +166,7 @@ final class LanePositions {
     }
 
     private static final class Position {
-        /**
-         * Odd while the leadership of the last record written changes, so a reader on another thread sees no epoch
-         * and leadership with another's offset.
-         */
-        private volatile int changes;
+        private volatile int changeSequence;
         private volatile long lastAppliedEpoch;
         private volatile long lastAppliedLeadership;
         private volatile long lastAppliedOffset;
@@ -189,11 +185,11 @@ final class LanePositions {
 
         private LanePosition read(int lane) {
             while (true) {
-                int before = changes;
+                int before = changeSequence;
                 long epoch = lastAppliedEpoch;
                 long leadership = lastAppliedLeadership;
                 long offset = lastAppliedOffset;
-                if ((before & 1) == 0 && changes == before) {
+                if ((before & 1) == 0 && changeSequence == before) {
                     return LanePosition.builder().lane(lane).epoch(epoch).leadership(leadership).offset(offset).build();
                 }
                 Thread.onSpinWait();

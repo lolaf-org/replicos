@@ -43,10 +43,7 @@ import static org.lolaf.replicos.wire.WireFormat.HEADER_BYTES;
 public class FrameEncoder {
 
     private static final int MAX_CLOSE_TEXT = 1024;
-    /**
-     * Plain access only, which tolerates any alignment.
-     */
-    private static final VarHandle LONG = MethodHandles.byteBufferViewVarHandle(long[].class, ByteOrder.nativeOrder());
+    private static final VarHandle UNALIGNED_LONG = MethodHandles.byteBufferViewVarHandle(long[].class, ByteOrder.nativeOrder());
 
     public static int snapshotRecordBytes(int payloadLength) {
         return HEADER_BYTES + FrameType.SNAPSHOT_RECORD.getFixedPayloadBytes() + payloadLength;
@@ -329,7 +326,7 @@ public class FrameEncoder {
     public static void copy(ByteBuffer src, int srcIndex, ByteBuffer dst, int dstIndex, int length) {
         int i = 0;
         for (; i + Long.BYTES <= length; i += Long.BYTES) {
-            LONG.set(dst, dstIndex + i, (long) LONG.get(src, srcIndex + i));
+            UNALIGNED_LONG.set(dst, dstIndex + i, (long) UNALIGNED_LONG.get(src, srcIndex + i));
         }
         for (; i < length; i++) {
             dst.put(dstIndex + i, src.get(srcIndex + i));

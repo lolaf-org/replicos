@@ -33,10 +33,6 @@ import java.util.Map;
  */
 abstract class FrameMac {
 
-    /**
-     * The digest and its block size behind each HMAC computed by hand, which allocates nothing where
-     * {@link Mac#doFinal(byte[], int)} allocates on every call.
-     */
     private static final Map<String, Digest> HMAC_DIGESTS = Map.of(
             "HmacSHA224", new Digest("SHA-224", 64),
             "HmacSHA256", new Digest("SHA-256", 64),

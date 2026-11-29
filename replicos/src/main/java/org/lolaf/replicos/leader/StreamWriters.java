@@ -31,15 +31,12 @@ public final class StreamWriters {
     private final LeaderSettings settings;
     private final ReplicationLogs logs;
     private final Followers followers;
-    /**
-     * By lane, shared by the writers of its streams.
-     */
-    private final LatencyRecorder[] logFullWaits;
+    private final LatencyRecorder[] logFullWaitsByLane;
     private final ReplicationStats stats;
     private final ReplicationClock clock;
 
     StreamWriter open(int streamKey) {
         return new StreamLogWriter(streamKey, logs.forStream(streamKey), followers, settings.getLogFullTimeout(),
-                logFullWaits[logs.laneOf(streamKey)], settings.getAckIdleStrategy().get(), stats, clock);
+                logFullWaitsByLane[logs.laneOf(streamKey)], settings.getAckIdleStrategy().get(), stats, clock);
     }
 }

@@ -32,17 +32,14 @@ final class LagSampler {
     private final ReplicationClock clock;
     private long sampledTail;
     private volatile long sampledNanos;
-    /**
-     * The start offset of the record ending at or past the sampled tail, which acks name; {@link #NONE} until read.
-     */
-    private volatile long targetOffset;
+    private volatile long sampledRecordOffset;
     private volatile boolean pending;
 
     LagSampler(LatencyRecorder recorder, ReplicationClock clock) {
         this.recorder = recorder;
         this.clock = clock;
         this.sampledTail = NONE;
-        this.targetOffset = NONE;
+        this.sampledRecordOffset = NONE;
     }
 
     /**
@@ -58,9 +55,9 @@ final class LagSampler {
         }
         sampledTail = tail;
         if (tail > readOffset) {
-            targetOffset = NONE;
+            sampledRecordOffset = NONE;
         } else if (lastReadOffset > appliedOffset) {
-            targetOffset = lastReadOffset;
+            sampledRecordOffset = lastReadOffset;
         } else {
             return;
         }
@@ -72,16 +69,16 @@ final class LagSampler {
      * A record the sender framed for the follower, from {@code recordOffset} up to {@code nextOffset}.
      */
     void onRecordRead(long recordOffset, long nextOffset) {
-        if (pending && targetOffset == NONE && nextOffset >= sampledTail) {
-            targetOffset = recordOffset;
+        if (pending && sampledRecordOffset == NONE && nextOffset >= sampledTail) {
+            sampledRecordOffset = recordOffset;
         }
     }
 
     void onAck(long appliedOffset) {
-        long target = targetOffset;
+        long target = sampledRecordOffset;
         if (pending && target != NONE && appliedOffset >= target) {
             recorder.record(clock.nanoTime() - sampledNanos);
-            targetOffset = NONE;
+            sampledRecordOffset = NONE;
             pending = false;
         }
     }

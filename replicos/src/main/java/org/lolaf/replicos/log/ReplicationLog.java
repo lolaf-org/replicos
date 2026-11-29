@@ -51,7 +51,7 @@ public class ReplicationLog {
     };
 
     private final BroadcastByteRingBuffer ring;
-    private final ByteTranslator<LogRecord> encode;
+    private final ByteTranslator<LogRecord> encoder;
     /**
      * The longest payload a record can carry, in fragments past {@link #getMaxFragmentLength()}: half the log, so the
      * other half still holds the records a follower had not read when it was written.
@@ -63,18 +63,8 @@ public class ReplicationLog {
      */
     @Getter
     private final int maxFragmentLength;
-    /**
-     * Replaced on each change under the log's lock, which the drop holds too, so finding the slowest allocates nothing.
-     */
     private Reader[] readers;
-    /**
-     * Counts the readers dropped, so writers that gave up together drop one reader, not one each.
-     */
-    private volatile long drops;
-    /**
-     * Read by every append under the ring's writers' lock, so an append either lands before {@link #closeAppends()}
-     * reads the tail or is refused.
-     */
+    private volatile long droppedReaders;
     private volatile boolean appendsClosed;
 
     /**
@@ -83,7 +73,7 @@ public class ReplicationLog {
     public ReplicationLog(int capacity) {
         this.readers = new Reader[0];
         this.ring = ByteRingBufferFactory.broadcast(capacity, ProducerType.MULTI);
-        this.encode = this::encode;
+        this.encoder = this::encode;
         this.maxPayloadLength = ring.getCapacity() / 2;
         this.maxFragmentLength = ring.getMaxPayloadLength() - FrameEncoder.recordBodyBytes(0);
     }
@@ -128,12 +118,12 @@ public class ReplicationLog {
 
     private long write(LogRecord logRecord, RetryStrategy logFullWait) {
         int length = FrameEncoder.recordBodyBytes(logRecord.getFragmentLength());
-        long dropsBefore = drops;
+        long dropsBefore = droppedReaders;
         RetryStrategy wait = NO_WAIT;
         long offset;
-        while ((offset = ring.writeRetrying(RECORD, length, encode, logRecord, wait)) == BroadcastByteRingBuffer.GATED) {
+        while ((offset = ring.writeRetrying(RECORD, length, encoder, logRecord, wait)) == BroadcastByteRingBuffer.GATED) {
             if (dropSlowestReader(dropsBefore, wait == logFullWait)) {
-                dropsBefore = drops;
+                dropsBefore = droppedReaders;
                 wait = NO_WAIT;
             } else {
                 wait = logFullWait;
@@ -163,7 +153,7 @@ public class ReplicationLog {
     private boolean dropSlowestReader(long dropsBefore, boolean waited) {
         Reader slowest = null;
         synchronized (this) {
-            if (drops != dropsBefore) {
+            if (droppedReaders != dropsBefore) {
                 return true;
             }
             for (Reader reader : readers) {
@@ -177,7 +167,7 @@ public class ReplicationLog {
             if (slowest.syncFollower && !waited) {
                 return false;
             }
-            drops++;
+            droppedReaders++;
             slowest.close();
         }
         slowest.onDropped.run();
@@ -252,9 +242,6 @@ public class ReplicationLog {
         private final boolean syncFollower;
         private final Runnable onDropped;
         private final Consumer<Reader> onClose;
-        /**
-         * {@link #getOffset()} for the appending threads that look for the slowest reader.
-         */
         private volatile long offset;
 
         private Reader(ByteRingReader byteRingReader, boolean syncFollower, Runnable onDropped,

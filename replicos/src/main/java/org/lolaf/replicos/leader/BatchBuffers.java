@@ -38,15 +38,8 @@ final class BatchBuffers {
     private final ReplicationStats stats;
     private final RingBuffer<ByteBuffer> writtenBatches;
     private final MessageSentCallback<ByteBuffer> batchWritten;
-    /**
-     * The batch last written, handed back with the next: betty restores its position and limit once the callback
-     * returns, which would land on a sender already filling it. IO thread only.
-     */
     private @Nullable ByteBuffer lastWrittenBatch;
     private int allocated;
-    /**
-     * A batch taken for a pass with nothing to send, kept for the next one.
-     */
     private @Nullable ByteBuffer spareBatch;
     private volatile boolean aboveWriteWatermark;
     private boolean sendWaitCounted;

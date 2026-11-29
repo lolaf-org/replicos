@@ -53,19 +53,9 @@ final class LaneWriteQueue implements SinkWriterThreads.WriteQueue, ByteFrameHan
     private final Queue<LeaderConnection> connectedLeaders;
     private final FrameDecoder writerDecoder;
     private volatile boolean writing;
-    /**
-     * The last record acknowledged as received; network thread only.
-     */
     private long receivedOffsetAcked;
-    /**
-     * The connection the writer applies the frames to, from the last connection it took; writer thread only.
-     */
-    private @Nullable LeaderConnection connection;
+    private @Nullable LeaderConnection writerConnection;
     private boolean framesUnwritten;
-    /**
-     * The queue's buffer, which a sink write moves the position and limit of while the network thread writes into
-     * it.
-     */
     private @Nullable ByteBuffer queueBufferView;
     private @Nullable ByteBuffer viewedQueueBuffer;
 
@@ -166,23 +156,23 @@ final class LaneWriteQueue implements SinkWriterThreads.WriteQueue, ByteFrameHan
     public void onFrame(int type, ByteBuffer buffer, int index, int length) {
         switch (type) {
             case FRAME:
-                if (connection != null) {
-                    connection.apply(viewOf(buffer), index, index + length, writerDecoder);
+                if (writerConnection != null) {
+                    writerConnection.apply(viewOf(buffer), index, index + length, writerDecoder);
                     framesUnwritten = true;
                 }
                 break;
             case CONNECTED:
-                connection = connectedLeaders.poll();
-                if (connection != null) {
-                    connection.hello();
+                writerConnection = connectedLeaders.poll();
+                if (writerConnection != null) {
+                    writerConnection.hello();
                 }
                 break;
             default:
                 writeUnwritten();
-                if (connection != null) {
-                    connection.disconnected();
+                if (writerConnection != null) {
+                    writerConnection.disconnected();
                 }
-                connection = null;
+                writerConnection = null;
         }
     }
 
@@ -195,9 +185,9 @@ final class LaneWriteQueue implements SinkWriterThreads.WriteQueue, ByteFrameHan
     }
 
     private void writeUnwritten() {
-        if (connection != null && framesUnwritten) {
+        if (writerConnection != null && framesUnwritten) {
             framesUnwritten = false;
-            connection.endRead();
+            writerConnection.endRead();
         }
     }
 

@@ -29,9 +29,6 @@ import java.util.Map;
  */
 public final class KeyValueNode implements AutoCloseable {
 
-    /**
-     * A node of another cluster is refused.
-     */
     public static final String CLUSTER = "key-value-example";
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 

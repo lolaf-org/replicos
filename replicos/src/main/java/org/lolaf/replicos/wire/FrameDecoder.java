@@ -36,10 +36,6 @@ import static org.lolaf.replicos.wire.WireFormat.HEADER_BYTES;
 @RequiredArgsConstructor
 public class FrameDecoder {
 
-    /**
-     * The longest frame accepted. A length beyond it is garbage rather than a frame to wait for, so the stream is
-     * refused instead of buffering without end.
-     */
     private final int maxFrameBytes;
 
     /**

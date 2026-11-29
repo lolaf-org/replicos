@@ -349,18 +349,10 @@ public final class LeaderConnection implements FrameHandler {
         ioSession.stop(handedOver ? Deadline.of(CLOSE_FLUSH) : Deadline.immediate());
     }
 
-    /**
-     * Writes what the frames before the CLOSE applied, then answers the leader, which counts this follower handed over
-     * only on an answer flagged so, holding every record sent. Flagged only for a lane in sync, whose every stream is
-     * then handed over here.
-     */
     private void answerHandOver() {
         followerStreams.writeApplied(lane);
         followerStreams.handedOver(lane);
-        boolean inSync = followerStreams.isLaneInSync(lane);
-        ByteBuffer frame = answers.claim(FrameEncoder.fixedBytes(FrameType.ACK));
-        answers.send(frame, FrameEncoder.ack(frame, 0, followed().getEpoch(), followerStreams.getLastAppliedOffset(lane),
-                inSync, inSync, pendingWrites(inSync)));
+        sendAck(true);
     }
 
     /**
@@ -460,10 +452,17 @@ public final class LeaderConnection implements FrameHandler {
             return;
         }
         ackDue = false;
+        sendAck(false);
+    }
+
+    /**
+     * Flagged handed over only for a lane in sync, whose every stream is then handed over here.
+     */
+    private void sendAck(boolean answeringHandOver) {
         boolean inSync = followerStreams.isLaneInSync(lane);
         ByteBuffer frame = answers.claim(FrameEncoder.fixedBytes(FrameType.ACK));
         answers.send(frame, FrameEncoder.ack(frame, 0, followed().getEpoch(), followerStreams.getLastAppliedOffset(lane),
-                inSync, false, pendingWrites(inSync)));
+                inSync, answeringHandOver && inSync, pendingWrites(inSync)));
     }
 
     /**

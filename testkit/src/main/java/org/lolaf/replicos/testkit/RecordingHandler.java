@@ -35,9 +35,6 @@ public class RecordingHandler implements FrameHandler {
 
     public final List<String> frames;
     private final int clusterId;
-    /**
-     * The nonce of the last HELLO or WELCOME, and the last KEY_CONFIRMATION, which the frames only summarise.
-     */
     public byte[] lastNonce;
     public byte[] lastKeyConfirmation;
 

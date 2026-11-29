@@ -30,9 +30,6 @@ import java.security.NoSuchAlgorithmException;
  */
 public final class RecordDigest implements ReplicaSink.LastRecordConsumer {
 
-    /**
-     * Records 4, first position 8, digest 32.
-     */
     public static final int PROOF_BYTES = 44;
     private static final int DIGEST_BYTES = 32;
     private static final int SCRATCH_BYTES = 1024;

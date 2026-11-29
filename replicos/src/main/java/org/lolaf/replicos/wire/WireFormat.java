@@ -53,61 +53,23 @@ public class WireFormat {
     public static final int OFFSET_EPOCH = 8;
     public static final int HEADER_BYTES = 16;
 
-    /**
-     * Where the body of a {@link FrameType#RECORD} starts: past the header and the log offset.
-     */
     public static final int RECORD_BODY_OFFSET = HEADER_BYTES + Long.BYTES;
 
-    /**
-     * Where a record body's flags are, from the body's start.
-     */
     public static final int RECORD_BODY_FLAGS = 5;
 
-    /**
-     * Where a {@link FrameType#RECORD}'s flags are in its frame.
-     */
     public static final int OFFSET_RECORD_FLAGS = RECORD_BODY_OFFSET + RECORD_BODY_FLAGS;
 
-    /**
-     * Opens {@link FrameType#HELLO} and {@link FrameType#WELCOME}, so a peer that is not a replication endpoint is
-     * refused before anything else is read: 'REPL'.
-     */
     public static final int MAGIC = 0x5245504C;
 
-    /**
-     * Bumped only for an incompatible layout change; a peer of another version is closed, never guessed at.
-     */
     public static final short VERSION = 1;
 
-    /**
-     * {@link FrameType#WELCOME}'s resume offset when the follower's position is no longer in the leader's log, so
-     * every stream is caught up by snapshot.
-     */
     public static final long NO_RESUME = -1;
 
     public static final int MAX_STRING_BYTES = 0xFFFF;
-    /**
-     * Each boundary a {@link FrameType#SNAPSHOT_END} carries after its state: leadership 8, first position 8. Reserved
-     * for a later check, so this version accepts and skips them.
-     */
     public static final int LEADERSHIP_BOUNDARY_BYTES = 16;
-    /**
-     * The random nonce of {@link FrameType#HELLO} and {@link FrameType#WELCOME}, zeros from a peer that does not
-     * encrypt: both nonces make each connection's keys new.
-     */
     public static final int NONCE_BYTES = 16;
-    /**
-     * The HMAC-SHA256 of {@link FrameType#KEY_CONFIRMATION}.
-     */
     public static final int KEY_CONFIRMATION_BYTES = 32;
-    /**
-     * The tag ending an authenticated frame, whatever the cipher.
-     */
     public static final int TAG_BYTES = 16;
-    /**
-     * Initial read buffer of a connection, holding many small frames per read. Betty grows it for a larger frame, up
-     * to the connection's frame limit, so a connection pays for its largest frame only once it receives one.
-     */
     public static final int READ_BUFFER_BYTES = 64 * 1024;
 
     /**

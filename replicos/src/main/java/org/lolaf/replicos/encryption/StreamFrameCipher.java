@@ -35,10 +35,7 @@ import java.security.spec.AlgorithmParameterSpec;
  */
 final class StreamFrameCipher extends SealingFrameCipher {
 
-    /**
-     * The keystream bytes taken under one IV, far below what wraps AES-CTR's counter or exhausts ChaCha20's.
-     */
-    static final long SEGMENT_BYTES = 1L << 32;
+    static final long KEYSTREAM_BYTES_PER_IV = 1L << 32;
     private static final int CHUNK_BYTES = 8 * 1024;
 
     private final Cipher cipher;
@@ -50,10 +47,6 @@ final class StreamFrameCipher extends SealingFrameCipher {
     private final long segmentBytes;
     private final byte[] in;
     private final byte[] out;
-    /**
-     * Where a chunk's encrypted bytes are once {@link #crypt} ran, the MAC going over the bytes as on the wire:
-     * {@link #out} when sealing, {@link #in} when opening.
-     */
     private final byte[] ciphertext;
     private final byte[] tag;
     private final byte[] receivedTag;

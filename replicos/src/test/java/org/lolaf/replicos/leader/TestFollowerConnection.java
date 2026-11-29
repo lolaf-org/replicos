@@ -742,24 +742,23 @@ class TestFollowerConnection extends FollowerConnectionHarness {
     }
 
     private void followerAnswersCloseHavingApplied(LongSupplier appliedOffset) {
-        doAnswer(invocation -> {
-            ByteBuffer frames = invocation.getArgument(0);
-            decodeAll(frames.duplicate().flip());
-            if (!sent.frames.isEmpty() && sent.frames.get(sent.frames.size() - 1).startsWith("CLOSE")) {
-                connection.onAck(EPOCH, appliedOffset.getAsLong(), true, 0);
-                connection.onHandedOver(EPOCH, appliedOffset.getAsLong());
-                connection.disconnected();
-            }
-            return null;
-        }).when(ioSession).send(any(ByteBuffer.class), anyBoolean());
+        onCloseSent(() -> {
+            connection.onAck(EPOCH, appliedOffset.getAsLong(), true, 0);
+            connection.onHandedOver(EPOCH, appliedOffset.getAsLong());
+            connection.disconnected();
+        });
     }
 
     private void followerHangsUpOnClose() {
+        onCloseSent(() -> connection.disconnected());
+    }
+
+    private void onCloseSent(Runnable follower) {
         doAnswer(invocation -> {
             ByteBuffer frames = invocation.getArgument(0);
             decodeAll(frames.duplicate().flip());
             if (!sent.frames.isEmpty() && sent.frames.get(sent.frames.size() - 1).startsWith("CLOSE")) {
-                connection.disconnected();
+                follower.run();
             }
             return null;
         }).when(ioSession).send(any(ByteBuffer.class), anyBoolean());

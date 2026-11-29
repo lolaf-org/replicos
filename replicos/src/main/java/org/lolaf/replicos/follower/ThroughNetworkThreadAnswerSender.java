@@ -40,13 +40,7 @@ final class ThroughNetworkThreadAnswerSender implements AnswerSender, ByteFrameH
     private final ByteRingBuffer answers;
     private final ByteBuffer answer;
     private final AtomicBoolean sendScheduled;
-    /**
-     * Network thread only, from the answer after the KEY_CONFIRMATION.
-     */
     private FrameCipher sealer;
-    /**
-     * Set by the sink writer thread before it queues the KEY_CONFIRMATION.
-     */
     private volatile FrameCipher nextSealer;
 
     ThroughNetworkThreadAnswerSender(IOSession ioSession) {

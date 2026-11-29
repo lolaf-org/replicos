@@ -25,9 +25,6 @@ import java.util.concurrent.atomic.AtomicLongArray;
  */
 public final class CloseCounts {
 
-    /**
-     * The key of the connections lost without a CLOSE.
-     */
     public static final String DISCONNECTED = "DISCONNECTED";
 
     private static final CloseReason[] REASONS = CloseReason.values();

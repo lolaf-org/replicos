@@ -37,9 +37,6 @@ public class ReplicationLoad {
     private static final long HIGHEST_LATENCY_NANOS = TimeUnit.SECONDS.toNanos(60);
     private final Histogram writeLatency;
     private final LagMetrics leaderMetrics;
-    /**
-     * Each iteration's line, built without the logger's formatting, which the gc profiler would count.
-     */
     private final StringBuilder line;
     @Param({"STREAMS_1", "STREAMS_4", "STREAMS_16"})
     ReplicationParams.Streams streams;

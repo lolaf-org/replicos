@@ -230,11 +230,7 @@ public final class ReplicationClient implements LeaderLanes {
         private final IOWorkersGroup ioWorkers;
         private final Client client;
         private final @Nullable LaneWriteQueue writeQueue;
-        /**
-         * The last connection made, kept until its thread is done with it: a sink writer thread may still apply what
-         * it read once disconnected.
-         */
-        private volatile @Nullable LeaderConnection connection;
+        private volatile @Nullable LeaderConnection lastConnection;
         private boolean connectedBefore;
 
         LaneClient(int lane) {
@@ -274,7 +270,7 @@ public final class ReplicationClient implements LeaderLanes {
         }
 
         @Nullable LeaderConnection current() {
-            LeaderConnection last = connection;
+            LeaderConnection last = lastConnection;
             return last == null || last.isDetached() ? null : last;
         }
 
@@ -311,7 +307,7 @@ public final class ReplicationClient implements LeaderLanes {
             LeaderConnection connected = new LeaderConnection(session, followerStreams, nodeEpoch, nodeId, lane,
                     ReplicationClient.this, checkIntervalNanos, answers, writtenBySinkWriter, clock, keyExchange);
             session.setAttachment(connected);
-            connection = connected;
+            lastConnection = connected;
             if (writtenBySinkWriter) {
                 writeQueue.connected(connected);
             } else {

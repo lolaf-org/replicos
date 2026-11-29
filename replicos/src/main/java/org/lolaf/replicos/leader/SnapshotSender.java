@@ -59,54 +59,26 @@ final class SnapshotSender {
     private final CatchUp catchUp;
     private final StreamSyncs.Claim claim;
     private final RecordDigest lastRecords;
-    /**
-     * Digests no more records than the follower may prove, whatever range it claims.
-     */
-    private final SnapshotSource.RecordConsumer lastRecordsReader;
+    private final SnapshotSource.RecordConsumer lastRecordsDigester;
     private final int maxRecordFrameBytes;
     private final int chunkBytes;
     private final ChunkWriter writer;
     private final IdleStrategy roomWait;
-    /**
-     * The stream's state as of the round in progress.
-     */
-    private final ByteBuffer state;
-    /**
-     * A follower catching up otherwise than this leader is logged once per connection.
-     */
+    private final ByteBuffer streamState;
     private boolean catchUpMismatchLogged;
     private volatile boolean requested;
     private long retryAtNanos;
-    /**
-     * The stream being snapshot, {@link #NONE} between two.
-     */
     private int streamKey;
     private @Nullable SnapshotSource source;
     private long snapshotOffset;
-    /**
-     * The first position copied, the follower keeping what it holds before it.
-     */
     private long fromPosition;
     private boolean begun;
-    /**
-     * The next position to copy.
-     */
     private long nextPosition;
     private long roundEnd;
     private long previousRoundLength;
-    /**
-     * The round is sent in one chunk, whatever its size.
-     */
-    private boolean roundWhole;
+    private boolean roundInOneChunk;
     private int recordCount;
-    /**
-     * The positions a source read covers: what the last chunk held, doubled while it leaves room, since a source may
-     * copy its whole range before the writer can stop it.
-     */
-    private int readSpan;
-    /**
-     * The log holds a reset of the stream, sent after the snapshot's end.
-     */
+    private int positionsPerRead;
     private boolean resetAhead;
 
     /**
@@ -117,7 +89,7 @@ final class SnapshotSender {
                    int maxRecordFrameBytes, int chunkBytes) {
         this.writer = new ChunkWriter();
         this.roomWait = new BackoffIdleStrategy();
-        this.state = ByteBuffer.allocate(SnapshotSource.MAX_STATE_BYTES);
+        this.streamState = ByteBuffer.allocate(SnapshotSource.MAX_STATE_BYTES);
         this.retryAtNanos = Long.MAX_VALUE;
         this.streamKey = NONE;
         this.connection = connection;
@@ -130,7 +102,7 @@ final class SnapshotSender {
         this.catchUp = catchUp;
         this.claim = new StreamSyncs.Claim();
         this.lastRecords = new RecordDigest();
-        this.lastRecordsReader = (contentType, flag, position, buffer, payloadIndex, payloadLength) ->
+        this.lastRecordsDigester = (contentType, flag, position, buffer, payloadIndex, payloadLength) ->
                 lastRecords.onRecord(contentType, position, buffer, payloadIndex, payloadLength)
                         && lastRecords.getRecordCount() < catchUp.getRecords();
         this.maxRecordFrameBytes = maxRecordFrameBytes;
@@ -229,7 +201,7 @@ final class SnapshotSender {
             boolean roundStarted = nextPosition > roundEnd;
             long lastPosition = roundEnd;
             if (roundStarted || resetAhead) {
-                lastPosition = source.captureState(state);
+                lastPosition = source.captureState(streamState);
             }
             if (!begun) {
                 writer.begin();
@@ -282,10 +254,10 @@ final class SnapshotSender {
         nextPosition = WHOLE_STREAM;
         roundEnd = -1;
         previousRoundLength = Long.MAX_VALUE;
-        roundWhole = false;
-        state.clear();
+        roundInOneChunk = false;
+        streamState.clear();
         recordCount = 0;
-        readSpan = INITIAL_READ_SPAN;
+        positionsPerRead = INITIAL_READ_SPAN;
         resetAhead = false;
     }
 
@@ -308,7 +280,7 @@ final class SnapshotSender {
             return WHOLE_STREAM;
         }
         lastRecords.reset();
-        source.read(firstPosition, claim.lastPosition, lastRecordsReader);
+        source.read(firstPosition, claim.lastPosition, lastRecordsDigester);
         if (!lastRecords.matches(claim.proof, 0)) {
             log.info("Follower {} holds other records of stream {} up to position {} than this leader: "
                     + "copying it whole", connection.getFollowerId(), stream.getStreamName(), claim.lastPosition);
@@ -331,22 +303,22 @@ final class SnapshotSender {
     private void startRound(long lastPosition) {
         roundEnd = lastPosition;
         long length = roundEnd - nextPosition + 1;
-        roundWhole = length >= previousRoundLength;
+        roundInOneChunk = length >= previousRoundLength;
         previousRoundLength = length;
     }
 
     private void copyChunk() {
         int recordsBefore = recordCount;
         while (nextPosition <= roundEnd && !writer.full && connection.isConnected()) {
-            long readTo = Math.min(roundEnd, nextPosition + readSpan - 1);
+            long readTo = Math.min(roundEnd, nextPosition + positionsPerRead - 1);
             source.read(nextPosition, readTo, writer);
             if (!writer.full) {
                 nextPosition = Math.max(nextPosition, readTo + 1);
-                readSpan = Math.min(readSpan * 2, MAX_READ_SPAN);
+                positionsPerRead = Math.min(positionsPerRead * 2, MAX_READ_SPAN);
             }
         }
         if (writer.full) {
-            readSpan = recordCount - recordsBefore + 1;
+            positionsPerRead = recordCount - recordsBefore + 1;
         }
     }
 
@@ -384,9 +356,9 @@ final class SnapshotSender {
         }
 
         void begin() {
-            room(FrameEncoder.fixedBytes(FrameType.SNAPSHOT_BEGIN) + state.position());
+            room(FrameEncoder.fixedBytes(FrameType.SNAPSHOT_BEGIN) + streamState.position());
             filled += sealer.seal(batch, filled, FrameEncoder.snapshotBegin(batch, filled, currentEpoch, streamKey,
-                    snapshotOffset, fromPosition, state, 0, state.position()));
+                    snapshotOffset, fromPosition, streamState, 0, streamState.position()));
         }
 
         /**
@@ -399,7 +371,7 @@ final class SnapshotSender {
             int maxFragmentLength = maxRecordFrameBytes - FrameEncoder.snapshotRecordBytes(0);
             int fragments = Math.max(1, (payloadLength + maxFragmentLength - 1) / maxFragmentLength);
             int fragmentBytes = FrameEncoder.snapshotRecordBytes(0) + sealer.getTagBytes();
-            if (!roundWhole && filled > 0 && chunkBytes - filled < fragments * fragmentBytes + payloadLength) {
+            if (!roundInOneChunk && filled > 0 && chunkBytes - filled < fragments * fragmentBytes + payloadLength) {
                 nextPosition = position;
                 full = true;
                 return false;
@@ -421,9 +393,9 @@ final class SnapshotSender {
         }
 
         void end() {
-            room(FrameEncoder.fixedBytes(FrameType.SNAPSHOT_END) + state.position());
+            room(FrameEncoder.fixedBytes(FrameType.SNAPSHOT_END) + streamState.position());
             filled += sealer.seal(batch, filled, FrameEncoder.snapshotEnd(batch, filled, currentEpoch, streamKey,
-                    recordCount, state, 0, state.position()));
+                    recordCount, streamState, 0, streamState.position()));
             flush();
         }
 

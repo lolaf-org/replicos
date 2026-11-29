@@ -34,24 +34,18 @@ final class StreamAnnouncer {
     private final StreamRegistry streams;
     private final StreamSyncs syncs;
     private final SnapshotSender snapshots;
-    /**
-     * Keys of streams to announce again.
-     */
-    private final Queue<Integer> reannouncements;
+    private final Queue<Integer> streamsToAnnounceAgain;
     /**
      * The next stream key to announce, every key below it announced.
      */
     @Getter
     private int nextToAnnounce;
-    /**
-     * The STREAM frames of the first announcement pass, and whether its STREAMS_ANNOUNCED went out.
-     */
     private int firstPassAnnounced;
     private boolean streamsAnnounced;
 
     StreamAnnouncer(FollowerConnection connection, StreamRegistry streams, StreamSyncs syncs,
                     SnapshotSender snapshots) {
-        this.reannouncements = new ConcurrentLinkedQueue<>();
+        this.streamsToAnnounceAgain = new ConcurrentLinkedQueue<>();
         this.connection = connection;
         this.streams = streams;
         this.syncs = syncs;
@@ -86,7 +80,7 @@ final class StreamAnnouncer {
             streamsAnnounced = true;
         }
         Integer key;
-        while ((key = reannouncements.peek()) != null) {
+        while ((key = streamsToAnnounceAgain.peek()) != null) {
             // a key not announced yet goes out with its current mode once it is
             if (key < nextToAnnounce && connection.carries(key)) {
                 int bytes = streamFrame(dst, filled, currentEpoch, streams.get(key), sealer);
@@ -98,7 +92,7 @@ final class StreamAnnouncer {
                     snapshots.cancel();
                 }
             }
-            reannouncements.poll();
+            streamsToAnnounceAgain.poll();
         }
         return filled;
     }
@@ -123,6 +117,6 @@ final class StreamAnnouncer {
      * See {@link org.lolaf.replicos.RegisteredStream#reconfigure}. Any thread.
      */
     void reannounce(int streamKey) {
-        reannouncements.add(streamKey);
+        streamsToAnnounceAgain.add(streamKey);
     }
 }

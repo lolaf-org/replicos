@@ -144,7 +144,7 @@ public final class KeyExchange {
             SecretKeySpec key = new SecretKeySpec(keys.getCipherKey(), settings.getKeyAlgorithm());
             if (settings.isStreamCipher()) {
                 return new StreamFrameCipher(cipher, mode, key, keys.getIv(),
-                        FrameMac.of(settings.getMac(), provider, keys.getMacKey()), StreamFrameCipher.SEGMENT_BYTES);
+                        FrameMac.of(settings.getMac(), provider, keys.getMacKey()), StreamFrameCipher.KEYSTREAM_BYTES_PER_IV);
             }
             return new AeadFrameCipher(cipher, mode, key, keys.getIv());
         } catch (GeneralSecurityException e) {

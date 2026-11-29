@@ -54,16 +54,9 @@ public final class FollowerAcks {
      */
     @Getter(AccessLevel.PACKAGE)
     private volatile long lastAckNanos;
-    /**
-     * The offset a {@code SYNC} send gave up waiting for, -1 when none: the follower is not waited for again until it
-     * applies it, so a hung follower costs one timeout rather than one per send.
-     */
     private volatile long overdueOffset;
     private @Nullable String followerId;
     private int lane;
-    /**
-     * Dropped as too slow last time, until its first in-sync ack; IO thread only.
-     */
     private boolean recoveringFromTooSlow;
     private AckLatencySampler ackLatency;
     private LagSampler lag;

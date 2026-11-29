@@ -31,9 +31,6 @@ abstract class SealingFrameCipher implements FrameCipher {
 
     static final int TAG_BYTES = WireFormat.TAG_BYTES;
 
-    /**
-     * Frames sealed or opened so far in this direction.
-     */
     private long nextFrameNumber;
 
     /**

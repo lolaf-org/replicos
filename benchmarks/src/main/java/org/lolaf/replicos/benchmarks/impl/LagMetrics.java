@@ -32,16 +32,13 @@ public final class LagMetrics implements ReplicationMetrics {
 
     private final Recorder lag;
     private final Recorder ackLatency;
-    /**
-     * Handed back to its recorder at each read, which otherwise allocates a histogram per read.
-     */
-    private Histogram lagInterval;
+    private Histogram recycledLagInterval;
     private Histogram ackLatencyInterval;
 
     public LagMetrics() {
         this.lag = new Recorder(HIGHEST_NANOS, 3);
         this.ackLatency = new Recorder(HIGHEST_NANOS, 3);
-        this.lagInterval = lag.getIntervalHistogram();
+        this.recycledLagInterval = lag.getIntervalHistogram();
         this.ackLatencyInterval = ackLatency.getIntervalHistogram();
     }
 
@@ -59,8 +56,8 @@ public final class LagMetrics implements ReplicationMetrics {
      * Since the last call, which starts a new interval and reuses the histogram it returned.
      */
     public Histogram lagSinceLastRead() {
-        lagInterval = lag.getIntervalHistogram(lagInterval);
-        return lagInterval;
+        recycledLagInterval = lag.getIntervalHistogram(recycledLagInterval);
+        return recycledLagInterval;
     }
 
     /**

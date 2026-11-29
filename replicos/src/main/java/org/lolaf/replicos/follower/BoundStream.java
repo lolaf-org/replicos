@@ -66,17 +66,11 @@ final class BoundStream implements ReplicaStream {
     @Getter
     private volatile boolean handedOver;
     private int snapshotRecordCount;
-    /**
-     * The last position the follower told the leader it holds, past which no snapshot may start; -1 for none.
-     */
     private long claimedLastPosition;
     private boolean assembling;
     private long assembledPosition;
     private byte assembledContentType;
     private RecordFlag assembledFlag;
-    /**
-     * The fragments received so far of a payload longer than a frame, grown as needed and kept for the next one.
-     */
     private @Nullable ByteBuffer assembledPayload;
 
     private BoundStream(String streamName, StreamReplicationMode leaderMode, @Nullable ReplicaSink sink,

@@ -42,9 +42,6 @@ public final class StreamRegistry {
     private final Followers followers;
     private final ReplicationStats stats;
     private final Map<String, StreamRegistration> byName;
-    /**
-     * Replaced whole on each registration, so a sender reading it never sees a stream half built.
-     */
     private volatile StreamRegistration[] byKey;
 
     public StreamRegistry(int clusterId, int lanes, Followers followers, ReplicationStats stats) {

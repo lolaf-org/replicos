@@ -53,9 +53,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public final class ReplicationServer {
 
-    /**
-     * Frames from a follower are small: a HELLO is the largest, its node id at most 64 KiB.
-     */
     private static final int MAX_INBOUND_FRAME_BYTES = 128 * 1024;
 
     private final LeaderSettings settings;
@@ -72,7 +69,7 @@ public final class ReplicationServer {
     private final KeyExchange keyExchange;
     private IOWorkersGroup ioWorkers;
     private Server server;
-    private volatile boolean handedOver;
+    private volatile boolean refusingFollowers;
 
     private static void launchSender(Runnable loop) {
         Thread thread = new Thread(loop, "replication-sender");
@@ -111,19 +108,19 @@ public final class ReplicationServer {
      * {@link #start() starts}, so the tail each follower is sent up to is the last. Once a lane of a follower was told,
      * the server refuses the followers connecting.
      *
-     * @return the ids of the followers sent the whole log and the hand over on each of their lanes
+     * @return the ids of the followers that confirmed holding the whole log on each of their lanes
      */
     public Set<String> handOver(Deadline deadline) {
-        handedOver = true;
+        refusingFollowers = true;
         long[] tails = logs.closeAppends();
         List<FollowerConnection> connections = List.copyOf(followers.connections());
         deadline.waitAsLongAs(() -> advanceHandOvers(connections, tails));
-        Map<String, Set<Integer>> toldLanes = connections.stream()
-                .filter(connection -> connection.finishHandOver() && connection.getFollowerId() != null)
+        Map<String, Set<Integer>> handedOverLanes = connections.stream()
+                .filter(FollowerConnection::finishHandOver)
                 .collect(Collectors.groupingBy(FollowerConnection::getFollowerId,
                         Collectors.mapping(FollowerConnection::getLane, Collectors.toSet())));
-        handedOver = !toldLanes.isEmpty();
-        return toldLanes.entrySet().stream()
+        refusingFollowers = !handedOverLanes.isEmpty();
+        return handedOverLanes.entrySet().stream()
                 .filter(follower -> follower.getValue().size() == logs.count())
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toUnmodifiableSet());
@@ -173,7 +170,7 @@ public final class ReplicationServer {
 
         @Override
         public void onConnected(IOSession session) {
-            if (handedOver) {
+            if (refusingFollowers) {
                 session.stop(Deadline.immediate());
                 return;
             }

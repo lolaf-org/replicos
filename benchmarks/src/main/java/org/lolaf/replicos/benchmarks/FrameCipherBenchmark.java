@@ -42,9 +42,6 @@ import java.util.concurrent.TimeUnit;
 @State(Scope.Thread)
 public class FrameCipherBenchmark {
 
-    /**
-     * Never read by the replication: any of the application's bytes.
-     */
     private static final byte CONTENT_TYPE = 0;
     private final ByteBuffer frames;
     @Param({"CLEAR", "AES_GCM_128", "AES_GCM_256", "CHACHA20_POLY1305", "AES_CTR_HMAC_SHA256", "CHACHA20_HMAC_SHA256"})
