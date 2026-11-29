@@ -78,8 +78,9 @@ public interface ReplicationNode {
      * comes next.
      *
      * @param deadline for every follower to be sent the rest of the log
-     * @return the ids of the followers sent the whole log and the hand over on each of their lanes, the only ones that
-     *         can take over without losing a write; empty when not leading
+     * @return the ids of the followers that confirmed holding the whole log on each of their lanes, the only ones that
+     *         can take over without losing a write: each reports {@link ReplicaStream#isHandedOver()} on every stream it
+     *         replicates, so checking it there adds nothing; empty when not leading
      */
     Set<String> handOver(Deadline deadline);
 

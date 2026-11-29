@@ -58,7 +58,7 @@ public interface ReplicaStream {
 
     /**
      * The leader stopped cleanly after sending every record of the stream, so the copy holds exactly what it last
-     * wrote. Holds until the next connection.
+     * wrote. In memory only, until the next connection: false after a restart, as for a copy not handed over.
      */
     boolean isHandedOver();
 }
