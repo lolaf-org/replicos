@@ -17,6 +17,7 @@ package org.lolaf.replicos;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.replicos.journal.Journal;
@@ -45,13 +46,16 @@ import static org.awaitility.Awaitility.await;
 
 /**
  * Two nodes, {@code a} and {@code b}, over real connections, each replicating its own journal while it leads and
- * holding the other's while it follows.
+ * holding the other's while it follows, the follower writing on its network threads or on a sink writer thread.
  */
+@ParameterizedClass
+@ValueSource(ints = {0, 1})
 class TestReplicationNode {
 
     private static final String MAIN = "main";
     private static final Duration ACK_TIMEOUT = Duration.ofSeconds(5);
 
+    private final int sinkWriterThreads;
     private final Journal journalA;
     private final Journal journalB;
     private final JournalReplica replicaB;
@@ -62,7 +66,8 @@ class TestReplicationNode {
     private final ReplicationNode a;
     private final ReplicationNode b;
 
-    TestReplicationNode() {
+    TestReplicationNode(int sinkWriterThreads) {
+        this.sinkWriterThreads = sinkWriterThreads;
         this.journalA = new Journal();
         this.journalB = new Journal();
         this.replicaB = new JournalReplica();
@@ -112,6 +117,7 @@ class TestReplicationNode {
                         .sinks(replica)
                         .reconnectInterval(Duration.ofMillis(50))
                         .checkInterval(Duration.ofMillis(50))
+                        .sinkWriterThreads(sinkWriterThreads)
                         .build())
                 .encryption(encryption)
                 .catchUp(catchUp)

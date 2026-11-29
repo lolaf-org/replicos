@@ -18,6 +18,8 @@ package org.lolaf.replicos;
 import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.lolaf.replicos.follower.LeaderConnection;
 import org.lolaf.replicos.journal.Journal;
 import org.lolaf.replicos.journal.JournalCopy;
@@ -42,14 +44,18 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 /**
- * A leader {@code a} and two followers, {@code b} and {@code c}, over real connections.
+ * A leader {@code a} and two followers, {@code b} and {@code c}, over real connections, the followers writing on their
+ * network threads or on a sink writer thread.
  */
+@ParameterizedClass
+@ValueSource(ints = {0, 1})
 class TestSeveralFollowers {
 
     private static final String MAIN = "main";
     private static final String OTHER = "other";
     private static final Duration ACK_TIMEOUT = Duration.ofSeconds(5);
 
+    private final int sinkWriterThreads;
     private final Journal journalA;
     private final Journal journalB;
     private final JournalReplica replicaB;
@@ -65,7 +71,8 @@ class TestSeveralFollowers {
     private final ReplicationNode b;
     private final ReplicationNode c;
 
-    TestSeveralFollowers() {
+    TestSeveralFollowers(int sinkWriterThreads) {
+        this.sinkWriterThreads = sinkWriterThreads;
         this.journalA = new Journal();
         this.journalB = new Journal();
         this.replicaB = new JournalReplica();
@@ -82,14 +89,13 @@ class TestSeveralFollowers {
         this.c = node("c", new InetSocketAddress("localhost", TestingPorts.findFree()), new Journal(), replicaC);
     }
 
-    private static ReplicationNode node(String nodeId, InetSocketAddress bindAddress, Journal journal,
-                                        JournalReplica replica) {
+    private ReplicationNode node(String nodeId, InetSocketAddress bindAddress, Journal journal,
+                                 JournalReplica replica) {
         return node(nodeId, bindAddress, journal, replica, Duration.ZERO, Set.of());
     }
 
-    private static ReplicationNode node(String nodeId, InetSocketAddress bindAddress, Journal journal,
-                                        JournalReplica replica, Duration followerStallTimeout,
-                                        Set<String> syncFollowers) {
+    private ReplicationNode node(String nodeId, InetSocketAddress bindAddress, Journal journal,
+                                 JournalReplica replica, Duration followerStallTimeout, Set<String> syncFollowers) {
         ReplicationNode node = ReplicationNode.builder()
                 .nodeId(nodeId)
                 .cluster(Journal.CLUSTER)
@@ -104,6 +110,7 @@ class TestSeveralFollowers {
                         .sinks(replica)
                         .reconnectInterval(Duration.ofMillis(50))
                         .checkInterval(Duration.ofMillis(50))
+                        .sinkWriterThreads(sinkWriterThreads)
                         .build())
                 .logCapacity(1 << 16)
                 .build();

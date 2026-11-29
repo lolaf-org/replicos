@@ -114,7 +114,7 @@ public final class ReplicationClient implements LeaderLanes {
             laneClient.stop(deadline, true);
         }
         if (sinkWriterThreads != null) {
-            sinkWriterThreads.stop();
+            sinkWriterThreads.stop(deadline);
         }
     }
 

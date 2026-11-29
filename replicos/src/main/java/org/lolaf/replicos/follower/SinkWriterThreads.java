@@ -16,6 +16,7 @@
 package org.lolaf.replicos.follower;
 
 import lombok.extern.slf4j.Slf4j;
+import org.lolaf.ringos.Deadline;
 import org.lolaf.ringos.idling.IdleStrategy;
 
 import java.util.Arrays;
@@ -41,11 +42,11 @@ final class SinkWriterThreads {
     }
 
     /**
-     * Once every lane was drained and removed.
+     * Once every lane was drained and removed. A thread stuck in a sink write is left to end once the write returns.
      */
-    void stop() {
+    void stop(Deadline deadline) {
         for (SinkWriterThread thread : threads) {
-            thread.stop();
+            thread.stop(deadline);
         }
     }
 
@@ -113,13 +114,12 @@ final class SinkWriterThreads {
             }
         }
 
-        void stop() {
+        void stop(Deadline deadline) {
             running = false;
             idle.wakeup();
-            try {
-                thread.join();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+            if (!deadline.waitAsLongAs(thread::isAlive)) {
+                log.warn("Replication sink writer thread {} is still in a sink write: it stops once the write returns",
+                        thread.getName());
             }
         }
     }
