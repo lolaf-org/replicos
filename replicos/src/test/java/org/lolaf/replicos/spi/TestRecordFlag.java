@@ -16,7 +16,7 @@
 package org.lolaf.replicos.spi;
 
 import org.junit.jupiter.api.Test;
-import org.lolaf.replicos.wire.WireFormat;
+import org.lolaf.replicos.wire.FrameFlag;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,7 +24,7 @@ class TestRecordFlag {
 
     @Test
     void aFlagIsSetAmongTheFragmentBits() {
-        byte flags = (byte) (RecordFlag.RESET.getBits() | WireFormat.MORE_FRAGMENTS);
+        byte flags = (byte) (RecordFlag.RESET.getBits() | FrameFlag.MORE_FRAGMENTS.getBits());
 
         assertThat(RecordFlag.RESET.isSet(flags)).isTrue();
         assertThat(RecordFlag.PLAINTEXT.isSet(flags)).isFalse();

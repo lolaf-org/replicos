@@ -330,9 +330,11 @@ public final class LeaderConnection implements FrameHandler {
 
     @Override
     public void onClose(long epoch, CloseReason reason, String text) {
-        if (reason == CloseReason.SHUTDOWN && state == State.STREAMING && epoch == followed().getEpoch()) {
+        boolean handedOver = reason == CloseReason.SHUTDOWN && state == State.STREAMING
+                && epoch == followed().getEpoch();
+        if (handedOver) {
             log.info("Leader {} stopped cleanly and handed over: {}", leaderName(), text);
-            followerStreams.handedOver(lane);
+            answerHandOver();
         } else if (reason == CloseReason.RETRY_LATER) {
             log.info("Leader {} holds this follower off: {}", leaderName(), text);
         } else if (reason.isConfigurationError()) {
@@ -344,8 +346,21 @@ public final class LeaderConnection implements FrameHandler {
             followerStreams.getStats().getCloses().closed(reason);
         }
         state = State.CLOSED;
-        // hanging up tells the leader the close was read, which a hand over waits for before leadership moves
-        ioSession.stop(Deadline.immediate());
+        ioSession.stop(handedOver ? Deadline.of(CLOSE_FLUSH) : Deadline.immediate());
+    }
+
+    /**
+     * Writes what the frames before the CLOSE applied, then answers the leader, which counts this follower handed over
+     * only on an answer flagged so, holding every record sent. Flagged only for a lane in sync, whose every stream is
+     * then handed over here.
+     */
+    private void answerHandOver() {
+        followerStreams.writeApplied(lane);
+        followerStreams.handedOver(lane);
+        boolean inSync = followerStreams.isLaneInSync(lane);
+        ByteBuffer frame = answers.claim(FrameEncoder.fixedBytes(FrameType.ACK));
+        answers.send(frame, FrameEncoder.ack(frame, 0, followed().getEpoch(), followerStreams.getLastAppliedOffset(lane),
+                inSync, inSync, pendingWrites(inSync)));
     }
 
     /**
@@ -448,7 +463,7 @@ public final class LeaderConnection implements FrameHandler {
         boolean inSync = followerStreams.isLaneInSync(lane);
         ByteBuffer frame = answers.claim(FrameEncoder.fixedBytes(FrameType.ACK));
         answers.send(frame, FrameEncoder.ack(frame, 0, followed().getEpoch(), followerStreams.getLastAppliedOffset(lane),
-                inSync, pendingWrites(inSync)));
+                inSync, false, pendingWrites(inSync)));
     }
 
     /**

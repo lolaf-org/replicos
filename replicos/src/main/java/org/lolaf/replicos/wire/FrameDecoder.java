@@ -88,7 +88,10 @@ public class FrameDecoder {
                 decodeSnapshotEnd(in, p, epoch, variableBytes, handler);
                 break;
             case ACK:
-                handler.onAck(epoch, in.getLong(p), (flags & WireFormat.FLAG_IN_SYNC) != 0, in.getLong(p + 8));
+                handler.onAck(epoch, in.getLong(p), FrameFlag.IN_SYNC.isSet(flags), in.getLong(p + 8));
+                if (FrameFlag.HANDED_OVER.isSet(flags)) {
+                    handler.onHandedOver(epoch, in.getLong(p));
+                }
                 break;
             case RECEIVED:
                 handler.onReceived(epoch, in.getLong(p));
@@ -127,7 +130,7 @@ public class FrameDecoder {
         int nameLength = unsignedShort(in, p + 6);
         int identityLength = unsignedShort(in, p + 8);
         checkVariableBytes(FrameType.STREAM, nameLength + identityLength, variableBytes);
-        String identity = (flags & WireFormat.FLAG_STORAGE_IDENTITY) == 0
+        String identity = !FrameFlag.STORAGE_IDENTITY.isSet(flags)
                 ? null : utf8String(in, p + 10 + nameLength, identityLength);
         handler.onStream(epoch, in.getInt(p), StreamReplicationMode.from(in.get(p + 4)), utf8String(in, p + 10, nameLength), identity);
     }

@@ -154,7 +154,7 @@ public class FrameEncoder {
                              String streamName, @Nullable String storageIdentity) {
         byte[] name = utf8(streamName);
         byte[] identity = storageIdentity == null ? new byte[0] : utf8(storageIdentity);
-        int flags = storageIdentity == null ? 0 : WireFormat.FLAG_STORAGE_IDENTITY;
+        int flags = FrameFlag.STORAGE_IDENTITY.bitsIf(storageIdentity != null);
         int length = header(out, index, FrameType.STREAM, flags, epoch, name.length + identity.length);
         int p = index + HEADER_BYTES;
         out.putInt(p, streamKey);
@@ -210,7 +210,7 @@ public class FrameEncoder {
      * them with {@link #recordHeader}: the offset is the log's position for the record, known only once it is written.
      * The body goes {@link WireFormat#RECORD_BODY_OFFSET} bytes into a {@link FrameType#RECORD}, and is the whole
      * fixed payload of a {@link FrameType#SNAPSHOT_RECORD}. It carries {@code length} bytes of {@code payload} from
-     * {@code payloadIndex}, a fragment of it when {@code flags} says so; see {@link WireFormat#MORE_FRAGMENTS}.
+     * {@code payloadIndex}, a fragment of it when {@code flags} says so; see {@link FrameFlag#MORE_FRAGMENTS}.
      *
      * @param payload null for a record carrying none
      * @return the body's length
@@ -284,8 +284,10 @@ public class FrameEncoder {
         return length;
     }
 
-    public static int ack(ByteBuffer out, int index, long epoch, long appliedOffset, boolean inSync, long pendingWrites) {
-        int length = header(out, index, FrameType.ACK, inSync ? WireFormat.FLAG_IN_SYNC : 0, epoch, 0);
+    public static int ack(ByteBuffer out, int index, long epoch, long appliedOffset, boolean inSync, boolean handedOver,
+                          long pendingWrites) {
+        int flags = FrameFlag.IN_SYNC.bitsIf(inSync) | FrameFlag.HANDED_OVER.bitsIf(handedOver);
+        int length = header(out, index, FrameType.ACK, flags, epoch, 0);
         out.putLong(index + HEADER_BYTES, appliedOffset);
         out.putLong(index + HEADER_BYTES + Long.BYTES, pendingWrites);
         return length;

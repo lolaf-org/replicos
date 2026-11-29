@@ -17,6 +17,7 @@ package org.lolaf.replicos.log;
 
 import lombok.Getter;
 import org.lolaf.replicos.wire.FrameEncoder;
+import org.lolaf.replicos.wire.FrameFlag;
 import org.lolaf.replicos.wire.WireFormat;
 import org.lolaf.ringos.idling.RetryStrategy;
 import org.lolaf.ringos.rb.*;
@@ -119,7 +120,7 @@ public class ReplicationLog {
         long offset = -1;
         for (int from = 0; from < payloadLength; from += maxFragmentLength) {
             int length = Math.min(maxFragmentLength, payloadLength - from);
-            int flags = (from + length < payloadLength ? WireFormat.MORE_FRAGMENTS : 0) | (from > 0 ? WireFormat.CONTINUED_FRAGMENT : 0);
+            int flags = FrameFlag.MORE_FRAGMENTS.bitsIf(from + length < payloadLength) | FrameFlag.CONTINUED_FRAGMENT.bitsIf(from > 0);
             offset = write(logRecord.fragment(start + from, length, (byte) flags), logFullWait);
         }
         return offset;

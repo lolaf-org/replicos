@@ -261,7 +261,7 @@ class TestFrameCodec {
         ByteBuffer buffer = buffer(true);
         int record = sealer.seal(buffer, 0, plaintextRecord(buffer, 0, RecordFlag.RESET.getBits()));
         int snapshot = sealer.seal(buffer, record, FrameEncoder.snapshotRecord(buffer, record, 7, 3, CONTENT_TYPE,
-                (byte) (RecordFlag.PLAINTEXT.getBits() | WireFormat.MORE_FRAGMENTS), 42, message(), 0, MESSAGE.length));
+                (byte) (RecordFlag.PLAINTEXT.getBits() | FrameFlag.MORE_FRAGMENTS.getBits()), 42, message(), 0, MESSAGE.length));
         List<Byte> flags = new ArrayList<>();
         FrameHandler flagsHandler = new FrameHandler() {
             @Override
@@ -280,7 +280,7 @@ class TestFrameCodec {
         assertThat(decoder.decode(buffer, 0, record, flagsHandler, opener)).isEqualTo(record);
         assertThat(decoder.decode(buffer, record, snapshot, flagsHandler, opener)).isEqualTo(snapshot);
 
-        assertThat(flags).containsExactly(RecordFlag.RESET.getBits(), WireFormat.MORE_FRAGMENTS);
+        assertThat(flags).containsExactly(RecordFlag.RESET.getBits(), FrameFlag.MORE_FRAGMENTS.getBits());
     }
 
     @Test
@@ -313,7 +313,7 @@ class TestFrameCodec {
     @Test
     void ackReceivedAndHeartbeat() {
         ByteBuffer buffer = buffer(false);
-        int ack = FrameEncoder.ack(buffer, 0, 7, 4096, true, 12);
+        int ack = FrameEncoder.ack(buffer, 0, 7, 4096, true, false, 12);
         int received = FrameEncoder.received(buffer, ack, 7, 6144);
         int heartbeat = FrameEncoder.heartbeat(buffer, ack + received, 7, 8192);
 
@@ -323,6 +323,16 @@ class TestFrameCodec {
 
         assertThat(handler.frames).containsExactly("ACK epoch=7 applied=4096 inSync=true pending=12", "RECEIVED epoch=7 received=6144",
                 "HEARTBEAT epoch=7 tail=8192");
+    }
+
+    @Test
+    void anAckAnsweringAHandOverIsAnAckThenTheHandOver() {
+        ByteBuffer buffer = buffer(false);
+        int ack = FrameEncoder.ack(buffer, 0, 7, 4096, true, true, 0);
+
+        decodeWhole(buffer, 0, ack);
+
+        assertThat(handler.frames).containsExactly("ACK epoch=7 applied=4096 inSync=true", "HANDED_OVER epoch=7 applied=4096");
     }
 
     @Test
@@ -511,7 +521,7 @@ class TestFrameCodec {
 
     private void encodeAndDecodeFrequentFrames(ByteBuffer buffer, ByteBuffer message, CountingHandler counting, long i) {
         int record = TestingFrameEncoder.record(buffer, 0, 7, i, 3, CONTENT_TYPE, (byte) 0, i, message);
-        int ack = FrameEncoder.ack(buffer, record, 7, i, true, 0);
+        int ack = FrameEncoder.ack(buffer, record, 7, i, true, false, 0);
         int heartbeat = FrameEncoder.heartbeat(buffer, record + ack, 7, i);
         int decoded = 0;
         while (decoded < record + ack + heartbeat) {

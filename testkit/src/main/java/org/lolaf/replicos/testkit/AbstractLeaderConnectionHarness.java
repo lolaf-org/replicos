@@ -41,9 +41,9 @@ public abstract class AbstractLeaderConnectionHarness {
 
     protected static final long EPOCH = 7;
     protected static final long LEADERSHIP = 41;
-    protected static final int FIRST = WireFormat.MORE_FRAGMENTS;
-    protected static final int MIDDLE = WireFormat.MORE_FRAGMENTS | WireFormat.CONTINUED_FRAGMENT;
-    protected static final int LAST = WireFormat.CONTINUED_FRAGMENT;
+    protected static final int FIRST = FrameFlag.MORE_FRAGMENTS.getBits();
+    protected static final int MIDDLE = FrameFlag.MORE_FRAGMENTS.getBits() | FrameFlag.CONTINUED_FRAGMENT.getBits();
+    protected static final int LAST = FrameFlag.CONTINUED_FRAGMENT.getBits();
     private static final int MAX_FRAME_BYTES = 1 << 20;
     protected final IOSession ioSession;
     protected final RecordingHandler sent;

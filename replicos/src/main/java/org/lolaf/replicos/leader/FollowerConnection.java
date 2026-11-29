@@ -59,6 +59,7 @@ import java.util.function.LongSupplier;
 public final class FollowerConnection implements FrameHandler {
 
     private static final Duration CLOSE_FLUSH = Duration.ofSeconds(1);
+    private static final long NOT_HANDED_OVER = Long.MIN_VALUE;
     private static final AtomicReferenceFieldUpdater<FollowerConnection, State> STATE =
             AtomicReferenceFieldUpdater.newUpdater(FollowerConnection.class, State.class, "state");
     private static final AtomicReferenceFieldUpdater<FollowerConnection, PendingClose> PENDING_CLOSE =
@@ -117,6 +118,7 @@ public final class FollowerConnection implements FrameHandler {
     @Getter
     private volatile State state;
     private volatile boolean followerHungUp;
+    private volatile long handedOverOffset;
     @Getter
     private volatile @Nullable String followerId;
     /**
@@ -152,6 +154,7 @@ public final class FollowerConnection implements FrameHandler {
         this.catchUpNanos = -1;
         this.outOfSyncSinceNanos = new AtomicLong(-1);
         this.state = State.AWAITING_HELLO;
+        this.handedOverOffset = NOT_HANDED_OVER;
         this.ioSession = ioSession;
         this.address = String.valueOf(ioSession.getSocketAddress());
         this.logs = logs;
@@ -305,6 +308,13 @@ public final class FollowerConnection implements FrameHandler {
     @Override
     public void onAck(long epoch, long appliedOffset, boolean inSync, long pendingWrites) {
         acks.onAck(appliedOffset, inSync, pendingWrites);
+    }
+
+    @Override
+    public void onHandedOver(long epoch, long appliedOffset) {
+        if (epoch == nodeEpoch.getAsLong()) {
+            handedOverOffset = appliedOffset;
+        }
     }
 
     void wakeSender() {
@@ -528,11 +538,12 @@ public final class FollowerConnection implements FrameHandler {
     /**
      * For a leader stopping cleanly, its log refusing appends: waits for every record before {@code tail} to be sent,
      * then closes with {@link CloseReason#SHUTDOWN}. Arriving after them on the same connection, it tells the follower it
-     * holds everything, so the follower takes over knowing it lost no write. Returns once the follower hung up
-     * on it, so it has read it before leadership moves. When the deadline passes first, the connection is dropped.
+     * holds everything, so the follower takes over knowing it lost no write. Only the follower's answer counts, its
+     * sinks having written the last record sent: a hang up without it may be a lost connection. When the deadline
+     * passes first, the connection is dropped.
      *
      * @param tail the log's once it refused appends; a refused append's padding may take the sender past it
-     * @return whether the follower read it
+     * @return whether the follower answered, holding every record sent
      */
     boolean handOver(long tail, Deadline deadline) {
         if (state != State.STREAMING) {
@@ -551,17 +562,25 @@ public final class FollowerConnection implements FrameHandler {
             ioSession.stop(Deadline.immediate());
             return false;
         }
-        if (!requestClose(PendingClose.thenAwaitHangUp(CloseReason.SHUTDOWN,
+        long lastSentRecordOffset = sender.getLastSentRecordOffset();
+        if (!requestClose(PendingClose.thenAwaitAnswer(CloseReason.SHUTDOWN,
                 "the leader stopped cleanly, every record was sent"))) {
             return false;
         }
-        boolean read = deadline.waitAsLongAs(() -> !followerHungUp);
+        deadline.waitAsLongAs(() -> handedOverOffset == NOT_HANDED_OVER && !followerHungUp);
         ioSession.stop(Deadline.of(CLOSE_FLUSH));
-        if (!read) {
-            log.warn("Follower {} did not hang up on the hand over before the deadline: it may not take over as handed over",
-                    followerId);
+        long answeredOffset = handedOverOffset;
+        if (answeredOffset == NOT_HANDED_OVER) {
+            log.warn("Follower {} did not answer the hand over before it hung up or the deadline passed: it may not"
+                    + " take over as handed over", followerId);
+            return false;
         }
-        return read;
+        if (answeredOffset < lastSentRecordOffset) {
+            log.warn("Follower {} answered the hand over having applied up to offset {}, short of the last record sent"
+                    + " at {}: it may not take over as handed over", followerId, answeredOffset, lastSentRecordOffset);
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -708,7 +727,7 @@ public final class FollowerConnection implements FrameHandler {
         CloseReason reason;
         String text;
         /**
-         * Stop the connection once the CLOSE is sent, rather than wait for the follower to hang up as a hand over does.
+         * Stop the connection once the CLOSE is sent, rather than wait for the follower to answer as a hand over does.
          */
         boolean stopAfter;
 
@@ -716,7 +735,7 @@ public final class FollowerConnection implements FrameHandler {
             return new PendingClose(reason, FrameEncoder.closeText(text), true);
         }
 
-        static PendingClose thenAwaitHangUp(CloseReason reason, String text) {
+        static PendingClose thenAwaitAnswer(CloseReason reason, String text) {
             return new PendingClose(reason, FrameEncoder.closeText(text), false);
         }
     }

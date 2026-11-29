@@ -141,7 +141,7 @@ public interface FrameHandler {
      * @param logOffset     the record's position in the leader's replication log
      * @param streamKey     as a STREAM gave it
      * @param contentType   the application's, telling what the payload holds
-     * @param flags         {@link WireFormat#MORE_FRAGMENTS}, {@link WireFormat#CONTINUED_FRAGMENT} and
+     * @param flags         {@link FrameFlag#MORE_FRAGMENTS}, {@link FrameFlag#CONTINUED_FRAGMENT} and
      *                      {@link RecordFlag#RESET}; zero for a whole record
      * @param position      the record's place in its stream, increasing between two resets
      * @param buffer        the receive buffer, holding the payload or fragment at {@code payloadIndex}
@@ -208,6 +208,16 @@ public interface FrameHandler {
      * @param pendingWrites what the follower's sinks for this lane have yet to write, as of the last second or so
      */
     default void onAck(long epoch, long appliedOffset, boolean inSync, long pendingWrites) {
+        throw unexpected(FrameType.ACK);
+    }
+
+    /**
+     * After {@link #onAck}, for the follower's answer to a hand over's CLOSE: the leader counts only that answer, not a
+     * hang up, which a lost connection looks like too.
+     *
+     * @param appliedOffset as {@link #onAck}, the follower's sinks having written everything it received
+     */
+    default void onHandedOver(long epoch, long appliedOffset) {
         throw unexpected(FrameType.ACK);
     }
 

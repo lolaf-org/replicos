@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -663,12 +664,13 @@ class TestFollowerConnection extends FollowerConnectionHarness {
 
     @Test
     void aCleanHandOverClosesWithShutdownOnceEveryRecordIsSent() {
+        connection = connectionStallingAfter(Duration.ZERO, new Thread[1]);
         JournalStream stream = stream("main");
         stream.append("");
+        long[] last = new long[1];
+        followerAnswersCloseHavingApplied(() -> last[0]);
         connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", EPOCH, LEADERSHIP, 0, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
-        stream.append("");
-        fill();
-        followerHangsUpOnClose();
+        last[0] = stream.append("");
 
         assertThat(connection.handOver(journal.getLogs().get(0).closeAppends(), Deadline.of(Duration.ofSeconds(1)))).isTrue();
 
@@ -677,7 +679,32 @@ class TestFollowerConnection extends FollowerConnectionHarness {
     }
 
     @Test
-    void aHandOverTheFollowerDoesNotHangUpOnBeforeTheDeadlineFails() {
+    void aFollowerHangingUpWithoutAnsweringTheHandOverIsNotHandedOver() {
+        JournalStream stream = stream("main");
+        connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", EPOCH, LEADERSHIP, 0, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
+        stream.append("");
+        fill();
+        followerHangsUpOnClose();
+
+        assertThat(connection.handOver(journal.getLogs().get(0).closeAppends(), Deadline.of(Duration.ofSeconds(1))))
+                .as("a lost connection hangs up too").isFalse();
+    }
+
+    @Test
+    void aFollowerAnsweringTheHandOverShortOfTheLastRecordSentIsNotHandedOver() {
+        connection = connectionStallingAfter(Duration.ZERO, new Thread[1]);
+        JournalStream stream = stream("main");
+        long[] first = new long[1];
+        followerAnswersCloseHavingApplied(() -> first[0]);
+        connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", EPOCH, LEADERSHIP, 0, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
+        first[0] = stream.append("");
+        stream.append("");
+
+        assertThat(connection.handOver(journal.getLogs().get(0).closeAppends(), Deadline.of(Duration.ofSeconds(1)))).isFalse();
+    }
+
+    @Test
+    void aHandOverTheFollowerDoesNotAnswerBeforeTheDeadlineFails() {
         JournalStream stream = stream("main");
         stream.append("");
         connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", EPOCH, LEADERSHIP, 0, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
@@ -687,6 +714,19 @@ class TestFollowerConnection extends FollowerConnectionHarness {
 
         assertThat(sent.frames).last().asString().startsWith("CLOSE epoch=7 SHUTDOWN");
         verify(ioSession).stop(any(Deadline.class));
+    }
+
+    private void followerAnswersCloseHavingApplied(LongSupplier appliedOffset) {
+        doAnswer(invocation -> {
+            ByteBuffer frames = invocation.getArgument(0);
+            decodeAll(frames.duplicate().flip());
+            if (!sent.frames.isEmpty() && sent.frames.get(sent.frames.size() - 1).startsWith("CLOSE")) {
+                connection.onAck(EPOCH, appliedOffset.getAsLong(), true, 0);
+                connection.onHandedOver(EPOCH, appliedOffset.getAsLong());
+                connection.disconnected();
+            }
+            return null;
+        }).when(ioSession).send(any(ByteBuffer.class), anyBoolean());
     }
 
     private void followerHangsUpOnClose() {

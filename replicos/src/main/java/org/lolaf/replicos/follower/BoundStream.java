@@ -25,8 +25,8 @@ import org.lolaf.replicos.spi.RecordFlag;
 import org.lolaf.replicos.spi.ReplicaSink;
 import org.lolaf.replicos.spi.StreamAnswer;
 import org.lolaf.replicos.spi.StreamReplicationMode;
+import org.lolaf.replicos.wire.FrameFlag;
 import org.lolaf.replicos.wire.RecordDigest;
-import org.lolaf.replicos.wire.WireFormat;
 import org.lolaf.ringos.Deadline;
 
 import java.nio.ByteBuffer;
@@ -217,7 +217,7 @@ final class BoundStream implements ReplicaStream {
         } else {
             sink.snapshotRecord(contentType, position, receiveBuffer, payloadIndex, payloadLength);
         }
-        if ((fragmentFlags & WireFormat.MORE_FRAGMENTS) == 0) {
+        if (!FrameFlag.MORE_FRAGMENTS.isSet(fragmentFlags)) {
             snapshotRecordCount++;
         }
         return true;
@@ -263,8 +263,8 @@ final class BoundStream implements ReplicaStream {
     private boolean assemble(@Nullable ReplicaSink target, byte contentType, RecordFlag flag, long position,
                              ByteBuffer receiveBuffer, int fragmentIndex, int fragmentLength, byte fragmentFlags,
                              SinkMethod assembled) {
-        boolean continued = (fragmentFlags & WireFormat.CONTINUED_FRAGMENT) != 0;
-        boolean moreFragments = (fragmentFlags & WireFormat.MORE_FRAGMENTS) != 0;
+        boolean continued = FrameFlag.CONTINUED_FRAGMENT.isSet(fragmentFlags);
+        boolean moreFragments = FrameFlag.MORE_FRAGMENTS.isSet(fragmentFlags);
         if (continued != assembling) {
             return continued;
         }

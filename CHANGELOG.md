@@ -44,7 +44,8 @@ The first release, extracted from the high availability of [staffix](https://git
   `lead()` is a new leadership, even at an epoch used before, so a follower is never resumed from a log it did not
   follow.
   `handOver` before a clean stop tells the followers they hold everything, so the next leader takes over where this one
-  left off; it returns the followers that received everything, so you promote one of them. From `handOver` until the
+  left off; it returns only the followers that confirmed they hold everything, a follower whose connection dropped
+  during the hand over left out, so you promote one of them. From `handOver` until the
   node leads again, an append throws `IllegalStateException` rather than write a record no follower gets.
 - **A leader reachable over several networks.** A follower can be given all of its leader's addresses, and connects
   through the first that answers.

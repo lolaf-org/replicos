@@ -27,7 +27,7 @@ import org.lolaf.replicos.spi.WireFormatException;
  * change to a frame changes it in the same commit.
  *
  * <p>A record's content type is the application's, never read by the replication; its flags are
- * {@link WireFormat#MORE_FRAGMENTS}, {@link WireFormat#CONTINUED_FRAGMENT}, {@link RecordFlag#PLAINTEXT} and
+ * {@link FrameFlag#MORE_FRAGMENTS}, {@link FrameFlag#CONTINUED_FRAGMENT}, {@link RecordFlag#PLAINTEXT} and
  * {@link RecordFlag#RESET}. A stream's state is opaque bytes too, which a snapshot carries for the application to
  * resume the stream from.
  *

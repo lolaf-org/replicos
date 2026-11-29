@@ -75,7 +75,7 @@ class TestFollowerConnectionEncryption extends FollowerConnectionHarness {
      */
     private static ByteBuffer ack(@Nullable FrameCipher sealer, long appliedOffset) {
         ByteBuffer frame = ByteBuffer.allocate(64);
-        int length = FrameEncoder.ack(frame, 0, EPOCH, appliedOffset, true, 0);
+        int length = FrameEncoder.ack(frame, 0, EPOCH, appliedOffset, true, false, 0);
         return frame.limit(sealer == null ? length : sealer.seal(frame, 0, length));
     }
 
@@ -283,10 +283,10 @@ class TestFollowerConnectionEncryption extends FollowerConnectionHarness {
         streamingEncrypted();
 
         TestingLogFragments.appendFragment(journal.getLogs().get(0), 0, 1, RecordFlag.PLAINTEXT,
-                ascii("quote-part-one"), WireFormat.MORE_FRAGMENTS);
+                ascii("quote-part-one"), FrameFlag.MORE_FRAGMENTS.getBits());
         orders.append(ORDER_TEXT);
         TestingLogFragments.appendFragment(journal.getLogs().get(0), 0, 1, RecordFlag.PLAINTEXT,
-                ascii("quote-part-two"), WireFormat.CONTINUED_FRAGMENT);
+                ascii("quote-part-two"), FrameFlag.CONTINUED_FRAGMENT.getBits());
         fill();
 
         assertThat(sent.frames).filteredOn(frame -> frame.startsWith("RECORD")).extracting(frame -> frame.substring(frame.indexOf("key=")))

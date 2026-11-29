@@ -64,8 +64,8 @@ public class RecordingHandler implements FrameHandler {
     }
 
     private static String flags(byte flags) {
-        return ((flags & WireFormat.CONTINUED_FRAGMENT) != 0 ? " continued" : "")
-                + ((flags & WireFormat.MORE_FRAGMENTS) != 0 ? " more" : "")
+        return (FrameFlag.CONTINUED_FRAGMENT.isSet(flags) ? " continued" : "")
+                + (FrameFlag.MORE_FRAGMENTS.isSet(flags) ? " more" : "")
                 + (RecordFlag.RESET.isSet(flags) ? " reset" : "");
     }
 
@@ -168,6 +168,11 @@ public class RecordingHandler implements FrameHandler {
     public void onAck(long epoch, long appliedOffset, boolean inSync, long pendingWrites) {
         frames.add("ACK epoch=" + epoch + " applied=" + appliedOffset + " inSync=" + inSync
                 + (pendingWrites > 0 ? " pending=" + pendingWrites : ""));
+    }
+
+    @Override
+    public void onHandedOver(long epoch, long appliedOffset) {
+        frames.add("HANDED_OVER epoch=" + epoch + " applied=" + appliedOffset);
     }
 
     @Override

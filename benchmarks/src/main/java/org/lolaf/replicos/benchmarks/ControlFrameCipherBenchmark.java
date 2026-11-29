@@ -69,13 +69,13 @@ public class ControlFrameCipherBenchmark {
     @Benchmark
     public int ack() {
         long applied = ++offset;
-        return opener.open(frames, 0, sealer.seal(frames, 0, FrameEncoder.ack(frames, 0, 1, applied, true, 0)));
+        return opener.open(frames, 0, sealer.seal(frames, 0, FrameEncoder.ack(frames, 0, 1, applied, true, false, 0)));
     }
 
     @Benchmark
     public int receivedAndAck() {
         long received = ++offset;
         int length = opener.open(frames, 0, sealer.seal(frames, 0, FrameEncoder.received(frames, 0, 1, received)));
-        return length + opener.open(frames, 0, sealer.seal(frames, 0, FrameEncoder.ack(frames, 0, 1, received, true, 0)));
+        return length + opener.open(frames, 0, sealer.seal(frames, 0, FrameEncoder.ack(frames, 0, 1, received, true, false, 0)));
     }
 }

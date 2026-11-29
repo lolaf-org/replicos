@@ -27,12 +27,22 @@ import java.util.Arrays;
 @RequiredArgsConstructor
 public enum CloseReason {
 
+    /**
+     * The sender stops cleanly. From a leader streaming, a hand over: the follower answers once it wrote every record
+     * before it.
+     */
     SHUTDOWN(0),
+    /**
+     * The peer's HELLO or WELCOME carries another {@link WireFormat#VERSION}: the format is never guessed at.
+     */
     VERSION_MISMATCH(1),
     /**
      * The other side's epoch is older than this side's: it leads, or follows, a leadership that is over.
      */
     STALE_EPOCH(2),
+    /**
+     * A frame out of place or malformed: a bug on either side, the connection dropped rather than read on.
+     */
     PROTOCOL_ERROR(3),
     /**
      * The leader could not read a stream's snapshot source; the follower reconnects to try again.

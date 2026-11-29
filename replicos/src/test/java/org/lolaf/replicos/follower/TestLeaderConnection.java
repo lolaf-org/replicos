@@ -403,12 +403,26 @@ class TestLeaderConnection extends LeaderConnectionHarness {
     }
 
     @Test
+    void aHandOverIsAnsweredOnceTheRecordsBeforeItAreWritten() {
+        streaming();
+        complete();
+        sent.frames.clear();
+
+        read(record(EPOCH, 0, 0, 2, "two"), close(CloseReason.SHUTDOWN));
+
+        assertThat(main.getWrites()).containsExactly("2 two");
+        assertThat(sent.frames).containsExactly("ACK epoch=7 applied=0 inSync=true", "HANDED_OVER epoch=7 applied=0");
+    }
+
+    @Test
     void aStreamOutOfSyncAtTheShutdownIsNotHandedOver() {
         streaming();
+        sent.frames.clear();
 
         read(close(CloseReason.SHUTDOWN));
 
         assertThat(followerStreams.find(MAIN).isHandedOver()).isFalse();
+        assertThat(sent.frames).as("answered, but not as handed over").containsExactly("ACK epoch=7 applied=-1 inSync=false");
     }
 
     @Test
@@ -416,9 +430,11 @@ class TestLeaderConnection extends LeaderConnectionHarness {
         streaming();
         complete();
 
+        sent.frames.clear();
         read(close(CloseReason.TOO_SLOW));
 
         assertThat(followerStreams.find(MAIN).isHandedOver()).isFalse();
+        assertThat(sent.frames).isEmpty();
     }
 
     @Test

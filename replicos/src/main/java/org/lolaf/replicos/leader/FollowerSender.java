@@ -40,9 +40,6 @@ import java.util.function.LongSupplier;
 final class FollowerSender {
 
     private final FollowerConnection connection;
-    /**
-     * This node's current election epoch, stamped on every frame; read once per batch, so a batch carries one.
-     */
     private final LongSupplier nodeEpoch;
     private final long heartbeatIntervalNanos;
     private final long stallTimeoutNanos;
@@ -55,34 +52,19 @@ final class FollowerSender {
     private final Consumer<Runnable> launcher;
     private @Nullable ReplicationLog replicationLog;
     private ReplicationLog.@Nullable Reader reader;
-    /**
-     * Seals every frame the sender writes; set before it starts.
-     */
     @Getter
     private FrameCipher sealer;
-    /**
-     * Where the next batch starts reading the log, -1 before the first: once it is the log's tail, every record has
-     * been handed to betty.
-     */
     @Getter
     private volatile long sentOffset;
-    /**
-     * A frame was sealed, and every frame sealed is sent: the follower then opens every later one, the CLOSE included.
-     */
     @Getter
     private volatile boolean streamStarted;
     @Getter
     private volatile boolean running;
     private volatile boolean stopping;
     private long lastSendNanos;
+    @Getter
     private long lastSentRecordOffset;
-    /**
-     * When the follower last went from owing nothing to owing an ack.
-     */
     private long owedSinceNanos;
-    /**
-     * The offset of the last record the last {@link #fillBatch} took, -1 when it took none.
-     */
     private long filledRecordOffset;
 
     FollowerSender(FollowerConnection connection, IOSession ioSession, LeaderSettings settings, StreamRegistry streams,
@@ -107,9 +89,6 @@ final class FollowerSender {
         this.announcer = new StreamAnnouncer(connection, streams, syncs, snapshots);
     }
 
-    /**
-     * Starts streaming from {@code reader}, the follower's HELLO accepted.
-     */
     void start(ReplicationLog replicationLog, ReplicationLog.Reader reader, FrameCipher sealer) {
         this.replicationLog = replicationLog;
         this.reader = reader;
@@ -121,9 +100,6 @@ final class FollowerSender {
         idleStrategy.wakeup();
     }
 
-    /**
-     * Leaves the loop at its next turn, the connection kept open.
-     */
     void stop() {
         stopping = true;
     }
@@ -132,9 +108,6 @@ final class FollowerSender {
         batches.onWriteWatermark(reached);
     }
 
-    /**
-     * A stream's snapshot was asked for. Any thread.
-     */
     void requestSnapshot() {
         snapshots.request();
     }

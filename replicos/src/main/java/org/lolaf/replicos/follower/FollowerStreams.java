@@ -24,8 +24,8 @@ import org.lolaf.replicos.LanePosition;
 import org.lolaf.replicos.ReplicaStream;
 import org.lolaf.replicos.spi.*;
 import org.lolaf.replicos.wire.CatchUpCheck;
+import org.lolaf.replicos.wire.FrameFlag;
 import org.lolaf.replicos.wire.RecordDigest;
-import org.lolaf.replicos.wire.WireFormat;
 import org.lolaf.ringos.Deadline;
 
 import java.nio.ByteBuffer;
@@ -89,7 +89,7 @@ public final class FollowerStreams {
     }
 
     private static byte fragmentFlags(byte flags) {
-        return (byte) (flags & (WireFormat.MORE_FRAGMENTS | WireFormat.CONTINUED_FRAGMENT));
+        return (byte) (flags & (FrameFlag.MORE_FRAGMENTS.getBits() | FrameFlag.CONTINUED_FRAGMENT.getBits()));
     }
 
     public int getLanes() {

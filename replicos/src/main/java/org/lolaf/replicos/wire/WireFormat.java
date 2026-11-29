@@ -69,19 +69,6 @@ public class WireFormat {
     public static final int OFFSET_RECORD_FLAGS = RECORD_BODY_OFFSET + RECORD_BODY_FLAGS;
 
     /**
-     * Set in a record's flags, beside the application's {@link org.lolaf.replicos.spi.RecordFlag},
-     * when more fragments of its payload follow. A payload longer than a frame is sent as consecutive records of its
-     * stream: the first with this bit, the middle ones with both, the last with {@link #CONTINUED_FRAGMENT} alone, so
-     * a last fragment never reads as a whole payload.
-     */
-    public static final byte MORE_FRAGMENTS = 0x01;
-
-    /**
-     * Set on every fragment but a payload's first, as {@link #MORE_FRAGMENTS}.
-     */
-    public static final byte CONTINUED_FRAGMENT = 0x02;
-
-    /**
      * Opens {@link FrameType#HELLO} and {@link FrameType#WELCOME}, so a peer that is not a replication endpoint is
      * refused before anything else is read: 'REPL'.
      */
@@ -117,14 +104,6 @@ public class WireFormat {
      * The tag ending an authenticated frame, whatever the cipher.
      */
     public static final int TAG_BYTES = 16;
-    /**
-     * {@link FrameType#STREAM}: the leader's store has a storage identity.
-     */
-    public static final int FLAG_STORAGE_IDENTITY = 0x01;
-    /**
-     * {@link FrameType#ACK}: the follower has applied everything it needs to take over.
-     */
-    public static final int FLAG_IN_SYNC = 0x01;
     /**
      * Initial read buffer of a connection, holding many small frames per read. Betty grows it for a larger frame, up
      * to the connection's frame limit, so a connection pays for its largest frame only once it receives one.

@@ -408,8 +408,8 @@ final class SnapshotSender {
             int from = 0;
             do {
                 int length = Math.min(maxFragmentLength, payloadLength - from);
-                int fragmentFlags = (from + length < payloadLength ? WireFormat.MORE_FRAGMENTS : 0)
-                        | (from > 0 ? WireFormat.CONTINUED_FRAGMENT : 0) | plaintext;
+                int fragmentFlags = FrameFlag.MORE_FRAGMENTS.bitsIf(from + length < payloadLength)
+                        | FrameFlag.CONTINUED_FRAGMENT.bitsIf(from > 0) | plaintext;
                 room(FrameEncoder.snapshotRecordBytes(length));
                 filled += sealer.seal(batch, filled, FrameEncoder.snapshotRecord(batch, filled, currentEpoch, streamKey,
                         contentType, (byte) fragmentFlags, position, buffer, payloadIndex + from, length));
