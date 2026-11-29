@@ -457,6 +457,23 @@ class TestSeveralFollowers {
         assertThat(a.handOver(stop())).containsExactly("b");
     }
 
+    @Test
+    void aFollowerThatNeverAnswersTheHandOverDelaysNoOther() {
+        JournalStream main = journalA.add(MAIN, StreamReplicationMode.SYNC_APPLIED);
+        main.append("first");
+        a.lead(1, stop());
+        c.follow(addressA, epoch::get, stop());
+        await().until(() -> a.followers().countInSync() == 1);
+        b.follow(addressA, epoch::get, stop());
+        await().until(() -> a.followers().countInSync() == 2);
+        copyC.setWritesHeld(cHeld);
+        main.append("second");
+        await().until(() -> copyB.getStored().size() == 2);
+
+        assertThat(a.handOver(Deadline.of(Duration.ofMillis(500)))).as("c connected first, its sink stuck")
+                .containsExactly("b");
+    }
+
     @FunctionalInterface
     private interface LeaderDTest {
         void run(ReplicationNode d, JournalStream main);

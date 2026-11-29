@@ -72,9 +72,9 @@ public interface ReplicationNode {
 
     /**
      * For a leader stopping cleanly: refuses appends until the next {@link #lead}, sends each follower the rest of the
-     * log, then tells it this leader stops, so the follower promoted next knows it lost no write
-     * ({@link ReplicaStream#isHandedOver()}). A follower not caught up by the deadline is disconnected without being
-     * told. Once one was told, new followers are refused. The node still leads: {@link #standDown} or {@link #close}
+     * log, and of a snapshot in progress, then tells it this leader stops, so the follower promoted next knows it lost
+     * no write ({@link ReplicaStream#isHandedOver()}). A follower not caught up by the deadline is disconnected without
+     * being told. Once one was told, new followers are refused. The node still leads: {@link #standDown} or {@link #close}
      * comes next.
      *
      * @param deadline for every follower to be sent the rest of the log

@@ -60,7 +60,6 @@ final class FollowerSender {
     private volatile boolean streamStarted;
     @Getter
     private volatile boolean running;
-    private volatile boolean stopping;
     private long lastSendNanos;
     @Getter
     private long lastSentRecordOffset;
@@ -98,10 +97,6 @@ final class FollowerSender {
 
     void wakeup() {
         idleStrategy.wakeup();
-    }
-
-    void stop() {
-        stopping = true;
     }
 
     void onWriteWatermark(boolean reached) {
@@ -219,7 +214,7 @@ final class FollowerSender {
         lastSendNanos = clock.nanoTime();
         owedSinceNanos = lastSendNanos;
         long startedNanos = lastSendNanos;
-        while (!stopping) {
+        while (true) {
             FollowerConnection.State state = connection.getState();
             if (state == FollowerConnection.State.CLOSED) {
                 break;

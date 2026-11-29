@@ -413,8 +413,8 @@ storage. Closing it needs the application to announce a position before storing 
 
 ## Hand over
 
-A leader stopping cleanly refuses new writes, sends every record of the log, then **CLOSE** `SHUTDOWN`, and waits for
-the follower's answer. A follower receiving it while streaming, at the WELCOME's epoch, knows it holds everything the
+A leader stopping cleanly refuses new writes, sends every record of the log and waits for the follower to apply any
+snapshot in progress, then sends **CLOSE** `SHUTDOWN` and waits for the follower's answer. A follower receiving it while streaming, at the WELCOME's epoch, knows it holds everything the
 leader wrote on that lane, so it can take over without assuming lost writes. It writes the records it received, then
 answers with an **ACK** of its last applied offset, flagged handed over when the lane is in sync, and hangs up.
 

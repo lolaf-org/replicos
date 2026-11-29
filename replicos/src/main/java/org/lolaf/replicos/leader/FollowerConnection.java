@@ -68,14 +68,7 @@ public final class FollowerConnection implements FrameHandler {
     private final String address;
     private final ReplicationLogs logs;
     private final StreamRegistry streams;
-    /**
-     * This node's current election epoch, stamped on every frame it sends.
-     */
     private final LongSupplier nodeEpoch;
-    /**
-     * Sent in WELCOME and expected back in a HELLO that resumes: offsets in this node's log mean nothing to a follower
-     * of another leadership, even of the same epoch, as a leader restarted with its epoch.
-     */
     private final long leadership;
     private final String leaderId;
     private final ReplicationStats stats;
@@ -88,56 +81,28 @@ public final class FollowerConnection implements FrameHandler {
     private final KeyAgreement keyAgreement;
     private final Followers followers;
     private final Set<String> syncFollowers;
-    /**
-     * Two heartbeats: a follower that has not acked for that long while its node id connects again is gone, not alive
-     * beside a second node given its id.
-     */
     private final long reconnectSilenceNanos;
     private final AtomicBoolean closeSent;
     private final ReplicationClock clock;
-    /**
-     * When the lane left sync, at the HELLO, a stream announced or a re-sync, -1 while it is in sync: the start of the
-     * catch-up being timed.
-     */
     private final AtomicLong outOfSyncSinceNanos;
-    /**
-     * The log of the lane the HELLO named, null before it.
-     */
     private volatile @Nullable ReplicationLog replicationLog;
-    /**
-     * Opened by the HELLO, holding the lane's appends back until the connection closes; null before it.
-     */
     private volatile ReplicationLog.@Nullable Reader reader;
     @Getter
     private volatile int lane;
-    /**
-     * Opens the follower's frames once its KEY_CONFIRMATION verified; IO thread only.
-     */
     @Getter(AccessLevel.PACKAGE)
     private FrameCipher answerOpener;
     @Getter
     private volatile State state;
     private volatile boolean followerHungUp;
     private volatile long handedOverOffset;
+    private boolean handOverSent;
     @Getter
     private volatile @Nullable String followerId;
-    /**
-     * Set by the HELLO, before the state turns streaming: plain, since the other threads read it after the state.
-     */
     @Getter
     private boolean syncFollower;
-    /**
-     * This connection holds its follower's node id on its lane, see {@link Followers#claim}.
-     */
     private volatile boolean claimed;
     private volatile long claimedNanos;
-    /**
-     * Recorded by the first close; the IO thread sends it once the sender stopped, sealed after the sender's last frame.
-     */
     private volatile @Nullable PendingClose pendingClose;
-    /**
-     * How long the lane's last return to sync took, -1 before the first; written on the IO thread, read by the status.
-     */
     private volatile long catchUpNanos;
 
     /**
@@ -155,6 +120,7 @@ public final class FollowerConnection implements FrameHandler {
         this.outOfSyncSinceNanos = new AtomicLong(-1);
         this.state = State.AWAITING_HELLO;
         this.handedOverOffset = NOT_HANDED_OVER;
+        this.handOverSent = false;
         this.ioSession = ioSession;
         this.address = String.valueOf(ioSession.getSocketAddress());
         this.logs = logs;
@@ -536,24 +502,40 @@ public final class FollowerConnection implements FrameHandler {
     }
 
     /**
-     * For a leader stopping cleanly, its log refusing appends: waits for every record before {@code tail} to be sent,
-     * then closes with {@link CloseReason#SHUTDOWN}. Arriving after them on the same connection, it tells the follower it
-     * holds everything, so the follower takes over knowing it lost no write. Only the follower's answer counts, its
-     * sinks having written the last record sent: a hang up without it may be a lost connection. When the deadline
-     * passes first, the connection is dropped.
+     * For a leader stopping cleanly, its log refusing appends, polled until it returns false: once every record before
+     * {@code tail} was sent and every snapshot applied, so a follower catching up can be counted, closes with
+     * {@link CloseReason#SHUTDOWN}, which tells the follower it holds everything, then waits for its answer. Then
+     * {@link #finishHandOver}.
      *
      * @param tail the log's once it refused appends; a refused append's padding may take the sender past it
+     * @return whether the hand over still waits on this follower
+     */
+    boolean advanceHandOver(long tail) {
+        if (!handOverSent) {
+            if (state != State.STREAMING) {
+                return false;
+            }
+            if (sender.getSentOffset() < tail || syncs.isSnapshotInProgress(streams.count())) {
+                return true;
+            }
+            handOverSent = true;
+            if (!requestClose(PendingClose.thenAwaitAnswer(CloseReason.SHUTDOWN,
+                    "the leader stopped cleanly, every record was sent"))) {
+                return false;
+            }
+        }
+        return handedOverOffset == NOT_HANDED_OVER && !followerHungUp;
+    }
+
+    /**
+     * Disconnects the follower, without telling it when it was not sent every record, as one still in its handshake.
+     * Only its answer counts, its sinks having written the last record sent: a hang up without it may be a lost
+     * connection.
+     *
      * @return whether the follower answered, holding every record sent
      */
-    boolean handOver(long tail, Deadline deadline) {
-        if (state != State.STREAMING) {
-            return false;
-        }
-        boolean sentAll = deadline.waitAsLongAs(() -> state == State.STREAMING && sender.getSentOffset() < tail)
-                && state == State.STREAMING;
-        sender.stop();
-        boolean senderStopped = deadline.waitAsLongAs(sender::isRunning);
-        if (!sentAll || !senderStopped) {
+    boolean finishHandOver() {
+        if (!handOverSent) {
             log.warn("Follower {} was not sent every record before the deadline: it will not take over as handed over",
                     followerId);
             if (markClosed()) {
@@ -562,12 +544,6 @@ public final class FollowerConnection implements FrameHandler {
             ioSession.stop(Deadline.immediate());
             return false;
         }
-        long lastSentRecordOffset = sender.getLastSentRecordOffset();
-        if (!requestClose(PendingClose.thenAwaitAnswer(CloseReason.SHUTDOWN,
-                "the leader stopped cleanly, every record was sent"))) {
-            return false;
-        }
-        deadline.waitAsLongAs(() -> handedOverOffset == NOT_HANDED_OVER && !followerHungUp);
         ioSession.stop(Deadline.of(CLOSE_FLUSH));
         long answeredOffset = handedOverOffset;
         if (answeredOffset == NOT_HANDED_OVER) {
@@ -575,6 +551,8 @@ public final class FollowerConnection implements FrameHandler {
                     + " take over as handed over", followerId);
             return false;
         }
+        // sent once the sender stopped, the answer publishes its last record
+        long lastSentRecordOffset = sender.getLastSentRecordOffset();
         if (answeredOffset < lastSentRecordOffset) {
             log.warn("Follower {} answered the hand over having applied up to offset {}, short of the last record sent"
                     + " at {}: it may not take over as handed over", followerId, answeredOffset, lastSentRecordOffset);

@@ -672,10 +672,29 @@ class TestFollowerConnection extends FollowerConnectionHarness {
         connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", EPOCH, LEADERSHIP, 0, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
         last[0] = stream.append("");
 
-        assertThat(connection.handOver(journal.getLogs().get(0).closeAppends(), Deadline.of(Duration.ofSeconds(1)))).isTrue();
+        assertThat(handOver(Deadline.of(Duration.ofSeconds(1)))).isTrue();
 
         assertThat(sent.frames).last().asString().startsWith("CLOSE epoch=7 SHUTDOWN");
         assertThat(connection.getState()).isEqualTo(FollowerConnection.State.CLOSED);
+    }
+
+    @Test
+    void aHandOverWaitsForTheFollowerToApplyItsSnapshot() throws Exception {
+        connection = connectionStallingAfter(Duration.ZERO, new Thread[1]);
+        long last = stream("main").append("");
+        followerAnswersCloseHavingApplied(() -> last);
+        connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", 0, LEADERSHIP, -1, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
+        await().alias("the stream's announcement").until(() -> batchesSent.get() == 1);
+        answer(connection, 0, StreamAnswer.SNAPSHOT_NEEDED);
+        await().until(() -> List.copyOf(sent.frames).stream().anyMatch(frame -> frame.startsWith("SNAPSHOT_END")));
+
+        CompletableFuture<Boolean> handedOver = CompletableFuture.supplyAsync(() -> handOver(Deadline.of(Duration.ofSeconds(5))));
+        await().during(Duration.ofMillis(200)).atMost(Duration.ofSeconds(1)).alias("not told before it applied the snapshot")
+                .until(() -> List.copyOf(sent.frames).stream().noneMatch(frame -> frame.startsWith("CLOSE")));
+        answer(connection, 0, StreamAnswer.REPLICATING);
+
+        assertThat(handedOver.get(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(sent.frames).last().asString().startsWith("CLOSE epoch=7 SHUTDOWN");
     }
 
     @Test
@@ -686,7 +705,7 @@ class TestFollowerConnection extends FollowerConnectionHarness {
         fill();
         followerHangsUpOnClose();
 
-        assertThat(connection.handOver(journal.getLogs().get(0).closeAppends(), Deadline.of(Duration.ofSeconds(1))))
+        assertThat(handOver(Deadline.of(Duration.ofSeconds(1))))
                 .as("a lost connection hangs up too").isFalse();
     }
 
@@ -700,7 +719,7 @@ class TestFollowerConnection extends FollowerConnectionHarness {
         first[0] = stream.append("");
         stream.append("");
 
-        assertThat(connection.handOver(journal.getLogs().get(0).closeAppends(), Deadline.of(Duration.ofSeconds(1)))).isFalse();
+        assertThat(handOver(Deadline.of(Duration.ofSeconds(1)))).isFalse();
     }
 
     @Test
@@ -710,10 +729,16 @@ class TestFollowerConnection extends FollowerConnectionHarness {
         connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", EPOCH, LEADERSHIP, 0, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
         fill();
 
-        assertThat(connection.handOver(journal.getLogs().get(0).closeAppends(), Deadline.of(Duration.ofMillis(50)))).isFalse();
+        assertThat(handOver(Deadline.of(Duration.ofMillis(50)))).isFalse();
 
         assertThat(sent.frames).last().asString().startsWith("CLOSE epoch=7 SHUTDOWN");
         verify(ioSession).stop(any(Deadline.class));
+    }
+
+    private boolean handOver(Deadline deadline) {
+        long tail = journal.getLogs().get(0).closeAppends();
+        deadline.waitAsLongAs(() -> connection.advanceHandOver(tail));
+        return connection.finishHandOver();
     }
 
     private void followerAnswersCloseHavingApplied(LongSupplier appliedOffset) {
@@ -747,7 +772,18 @@ class TestFollowerConnection extends FollowerConnectionHarness {
         connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", EPOCH, LEADERSHIP, 0, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
         stream.append("");
 
-        assertThat(connection.handOver(journal.getLogs().get(0).closeAppends(), Deadline.of(Duration.ofMillis(50)))).isFalse();
+        assertThat(handOver(Deadline.of(Duration.ofMillis(50)))).isFalse();
+
+        assertThat(sent.frames).noneMatch(frame -> frame.startsWith("CLOSE"));
+        assertThat(connection.getState()).isEqualTo(FollowerConnection.State.CLOSED);
+        verify(ioSession).stop(any(Deadline.class));
+    }
+
+    @Test
+    void aConnectionStillInItsHandshakeIsClosedWithoutShutdown() {
+        stream("main").append("");
+
+        assertThat(handOver(Deadline.of(Duration.ofMillis(50)))).isFalse();
 
         assertThat(sent.frames).noneMatch(frame -> frame.startsWith("CLOSE"));
         assertThat(connection.getState()).isEqualTo(FollowerConnection.State.CLOSED);

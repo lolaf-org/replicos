@@ -40,6 +40,7 @@ import org.lolaf.ringos.Deadline;
 
 import java.net.StandardSocketOptions;
 import java.nio.ByteBuffer;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.LongSupplier;
@@ -105,18 +106,20 @@ public final class ReplicationServer {
     }
 
     /**
-     * Hands over to every follower, for a leader stopping cleanly; see {@link FollowerConnection#handOver}. Refuses
-     * appends first, until the next leadership {@link #start() starts}, so the tail each follower is sent up to is the
-     * last. Once a lane of a follower was told, the server refuses the followers connecting.
+     * Hands over to every follower together, for a leader stopping cleanly, so one slow to answer delays no other; see
+     * {@link FollowerConnection#advanceHandOver}. Refuses appends first, until the next leadership
+     * {@link #start() starts}, so the tail each follower is sent up to is the last. Once a lane of a follower was told,
+     * the server refuses the followers connecting.
      *
      * @return the ids of the followers sent the whole log and the hand over on each of their lanes
      */
     public Set<String> handOver(Deadline deadline) {
         handedOver = true;
         long[] tails = logs.closeAppends();
-        Map<String, Set<Integer>> toldLanes = followers.connections().stream()
-                .filter(connection -> connection.handOver(tails[connection.getLane()], deadline)
-                        && connection.getFollowerId() != null)
+        List<FollowerConnection> connections = List.copyOf(followers.connections());
+        deadline.waitAsLongAs(() -> advanceHandOvers(connections, tails));
+        Map<String, Set<Integer>> toldLanes = connections.stream()
+                .filter(connection -> connection.finishHandOver() && connection.getFollowerId() != null)
                 .collect(Collectors.groupingBy(FollowerConnection::getFollowerId,
                         Collectors.mapping(FollowerConnection::getLane, Collectors.toSet())));
         handedOver = !toldLanes.isEmpty();
@@ -124,6 +127,14 @@ public final class ReplicationServer {
                 .filter(follower -> follower.getValue().size() == logs.count())
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    private static boolean advanceHandOvers(List<FollowerConnection> connections, long[] tails) {
+        boolean waiting = false;
+        for (FollowerConnection connection : connections) {
+            waiting |= connection.advanceHandOver(tails[connection.getLane()]);
+        }
+        return waiting;
     }
 
     public void stop(Deadline deadline) {
