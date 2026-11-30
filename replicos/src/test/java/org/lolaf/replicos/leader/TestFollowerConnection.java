@@ -876,7 +876,7 @@ class TestFollowerConnection extends FollowerConnectionHarness {
 
     /**
      * A handover tells the follower only on a connection still open: one gone meanwhile has its follower take over
-     * with its seqnums moved ahead, and the switchover must not report a clean handover.
+     * with its positions moved ahead, and the switchover must not report a clean handover.
      */
     @Test
     void aShutdownOnAConnectionAlreadyGoneTellsNobody() {

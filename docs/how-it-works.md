@@ -24,7 +24,7 @@ flowchart LR
 ```
 
 - **A stream** is a sequence of records your application writes, each at a **position** that increases between two
-  resets: a FIX session's seqnums, a journal's entry numbers. Your application stores the records itself, on the
+  resets, such as a journal's entry numbers. Your application stores the records itself, on the
   leader in its storage and on each follower in that follower's own copy. Replicos carries the bytes and never reads
   them.
 - **A lane** is one TCP connection per follower and one **ring** on the leader. Stream `k` goes over lane
@@ -195,9 +195,9 @@ streaming between the snapshot's chunks.
 | The follower was dropped as too slow (`TOO_SLOW`) | no: the ring overwrote its offset | every stream of the lane |
 | Another leader, after a failover | no: its ring is another one | every stream of the lane |
 | The same leader restarted, or `lead()` called again, even at the same epoch | no: a new leadership | every stream of the lane |
-| A stream the follower did not hold yet, or refused before and now configured | | that stream |
-| A connection resumed in the middle of a record longer than a frame | | that stream |
-| `resync()` on the stream's handle, on the leader | | that stream, always whole |
+| A stream the follower did not hold yet, or refused before and now configured | its lane's other streams, yes | that stream |
+| A connection resumed in the middle of a record longer than a frame | its lane's other streams, yes | that stream |
+| `resync()` on the stream's handle, on the leader | its lane's other streams, yes | that stream, always whole |
 
 "Snapshot of" says which streams are caught up by snapshot. How much each snapshot copies is the `CatchUp` setting's
 choice, [section 6](#6-failover-divergence-and-the-catchup-settings): with `fullCopy()` the whole stream, with

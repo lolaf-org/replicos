@@ -399,7 +399,7 @@ finds exactly where a follower's copy parts from its own: no blind spot, and a d
 |---|---|---|---|
 | Check code 2 | STREAM_ANSWER | never sent; read as unknown, a full copy | the follower proving its copy by its leadership history |
 | The proof | STREAM_ANSWER | check 1's digest | the leadership of the follower's record at its last position, 8 bytes |
-| Boundary count 2, then the boundaries after the state, 16 bytes each | SNAPSHOT_END | count 0; any boundary received is skipped | the leader's history over the positions copied (leadership 8, first position 8), replacing the follower's from the snapshot's start |
+| The boundary count, then the boundaries after the state, 16 bytes each | SNAPSHOT_END | count 0; any boundary received is skipped | the leader's history over the positions copied (leadership 8, first position 8), replacing the follower's from the snapshot's start |
 
 The check: the follower claims its last position `p` and the leadership `L` of its record there. The leader starts the
 snapshot after `min(p, the end of L in its own history)`, and at 0 for a leadership it does not know. A history keeps
@@ -414,9 +414,10 @@ storage. Closing it needs the application to announce a position before storing 
 ## Hand over
 
 A leader stopping cleanly refuses new writes, sends every record of the log and waits for the follower to apply any
-snapshot in progress, then sends **CLOSE** `SHUTDOWN` and waits for the follower's answer. A follower receiving it while streaming, at the WELCOME's epoch, knows it holds everything the
-leader wrote on that lane, so it can take over without assuming lost writes. It writes the records it received, then
-answers with an **ACK** of its last applied offset, flagged handed over when the lane is in sync, and hangs up.
+snapshot in progress, then sends **CLOSE** `SHUTDOWN` and waits for the follower's answer. A follower receiving it
+while streaming, at the WELCOME's epoch, knows it holds everything the leader wrote on that lane, so it can take over
+without assuming lost writes. It writes the records it received, then answers with an **ACK** of its last applied
+offset, flagged handed over when the lane is in sync, and hangs up.
 
 The leader counts the follower handed over on that lane only on a flagged ACK at or past the last record it sent. A
 hang up without one may be a lost connection, so it does not count.

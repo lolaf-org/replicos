@@ -10,7 +10,8 @@ The records are the application's bytes: replicos never reads them.
 It replicates; it does not elect. Which node leads, and the epoch numbering each leadership, come from the
 application's election, such as [primos](https://github.com/lolaf-org/primos).
 
-- **Java 11 or later**, compiled to Java 11 bytecode.
+- **Java 11 or later**, compiled to Java 11 bytecode. Run it with `-XX:-RestrictContended`, which lets ringos pad
+  its ring buffers; without it, ringos logs an error saying it could not.
 - **Depends on [betty](https://github.com/lolaf-org/betty)** for its networking,
   **[ringos](https://github.com/lolaf-org/ringos)** for its ring buffers and idle strategies, and on SLF4J.
 - **Apache License 2.0.**
@@ -59,7 +60,8 @@ application's election, such as [primos](https://github.com/lolaf-org/primos).
 
 **Start with [docs/how-it-works.md](docs/how-it-works.md)**: a record's path, the log, how a follower catches up
 after a disconnect, a restart or a failover, and what each catch-up setting costs, with diagrams. The wire format is
-in [docs/protocol.md](docs/protocol.md), a runnable example in [docs/examples.md](docs/examples.md), and the
+in [docs/protocol.md](docs/protocol.md), every setting and its default in
+[docs/configuration.md](docs/configuration.md), a runnable example in [docs/examples.md](docs/examples.md), and the
 benchmarks in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## What the application implements
@@ -106,24 +108,29 @@ long offset = writer.append(contentType, RecordFlag.NONE, position, buffer, inde
 AckWait everyOne = AckWait.of(StreamReplicationMode.SYNC_APPLIED, Duration.ofSeconds(1));    // every follower in sync
 AckWait firstOne = AckWait.of(StreamReplicationMode.SYNC_APPLIED, 1, Duration.ofSeconds(1)); // the first to apply it
 writer.awaitAck(offset, everyOne);
+
+// a leader stopping cleanly: promote one of the followers handOver returns, they hold every write
+Set<String> upToDate = node.handOver(Deadline.of(Duration.ofSeconds(5)));
+node.close(Deadline.of(Duration.ofSeconds(5)));
 ```
 
 Every node of a cluster gives the same cluster name; a peer of another cluster, another application's or another
 environment's, is refused. A stream name is registered once per node; `node.stream(name)` finds its handle, which
-also says whether a follower holds it in sync and which ones refuse it. `orders.reconfigure(mode, storageIdentity)`,
-or either setter, changes the stream's settings and tells the followers.
-`handOver` before stopping a leader lets the next one take over each stream where it was left.
+also says whether a follower holds it in sync and which ones refuse it. `orders.reconfigure(mode, storageIdentity)`
+changes the stream's settings and tells the followers. `handOver` before stopping a leader lets the next one take over
+each stream where it was left; `standDown` stops leading or following but keeps the node open, `close` stops it.
 
 A node holds what both roles read (log capacity, encryption, catch-up, network threads' waiting, clock, metrics) and
 each role's own settings: `LeaderSettings` (lanes, timeouts, send buffers, snapshot chunks) and `FollowerSettings`
-(reconnection, sink writer threads). Everything but the node id, the cluster, the bind address and the sinks has a default. A node
-given one role's settings only refuses to take the other.
+(reconnection, sink writer threads). Everything but the node id, the cluster, the bind address and the sinks has a
+default, listed in [docs/configuration.md](docs/configuration.md). A node given one role's settings only refuses to
+take the other.
 
 ## Monitoring
 
 `node.followers()` is the leader's side, `node.leader()` the follower's: their states, the last record each follower
-wrote on each lane, and their counters over the node's life, polled from any thread. A `ReplicationMetrics` given to the builder is asked for a `LatencyRecorder` per
-duration, which the replication's threads then record into:
+wrote on each lane, and their counters over the node's life, polled from any thread. A `ReplicationMetrics` given to
+the builder is asked for a `LatencyRecorder` per duration, which the replication's threads then record into:
 
 | recorder | what it times |
 |---|---|
@@ -162,3 +169,11 @@ leader would send and apply them into the application's sinks, `TestingKeyExchan
     <scope>test</scope>
 </dependency>
 ```
+
+## Versions and compatibility
+
+Until 1.0, a minor version may change the API; the changelog says what changed and how to move to it.
+
+Nodes replicate to each other whatever their replicos versions, as long as they speak the same protocol version, 1
+today. A release that changes the wire format bumps it and says so in the changelog: its nodes refuse a peer of the
+previous protocol, so a rolling upgrade across it is not possible.

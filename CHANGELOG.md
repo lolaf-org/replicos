@@ -11,9 +11,9 @@ matching `[x.y.z]:` link definition at the foot of the file.
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-11-23
+## [0.9.0] - 2026-11-29
 
-The first release, extracted from the high availability of [staffix](https://github.com/lolaf-org/staffix).
+Initial release.
 
 ### Added
 
@@ -60,12 +60,13 @@ The first release, extracted from the high availability of [staffix](https://git
 - **Monitoring.** The leader sees each follower lane: connected, in sync, lag, writes pending, unsent bytes, refused
   streams, drops, snapshots, writes held by a full log, ack timeouts and closed connections by reason. A follower
   sees whether it is connected, encrypted and in sync, and counts its reconnects, what it received and its closed
-  connections. A metrics callback times the followers' lag, ack round trip and catch up, and the writes held by a
-  full log.
+  connections. A metrics callback times the followers' lag and ack round trip, the writes held by a full log,
+  and on a follower how long its sinks take to write.
 - **No allocation when writing.** Appending a record and sending it allocate nothing, and neither does the default
   cipher.
 - **`replicos-testkit`** helps test an application's own streams and sinks: it feeds a follower the frames a leader
   would send and records what the follower answers.
 - **Java 11 or later.**
 
+[Unreleased]: https://github.com/lolaf-org/replicos/compare/v0.9.0...HEAD
 [0.9.0]: https://github.com/lolaf-org/replicos/releases/tag/v0.9.0
