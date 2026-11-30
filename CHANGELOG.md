@@ -11,7 +11,7 @@ matching `[x.y.z]:` link definition at the foot of the file.
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-11-29
+## [0.9.0] - 2026-11-30
 
 Initial release.
 
