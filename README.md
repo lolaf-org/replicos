@@ -1,6 +1,7 @@
 # Replicos
 
 [![build](https://github.com/lolaf-org/replicos/actions/workflows/build.yml/badge.svg)](https://github.com/lolaf-org/replicos/actions/workflows/build.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/org.lolaf.replicos/replicos)](https://central.sonatype.com/artifact/org.lolaf.replicos/replicos)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE.txt)
 
 Replicates an application's data from a leader JVM to its followers over TCP, in real time: streams of records,
