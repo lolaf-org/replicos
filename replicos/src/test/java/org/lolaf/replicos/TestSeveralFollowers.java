@@ -382,7 +382,7 @@ class TestSeveralFollowers {
             main.append("first");
 
             assertThat(main.awaitAck(ACK_TIMEOUT)).isEqualTo(StreamWriter.Ack.ACKED);
-            assertThat(d.followers().getCloses()).isEqualTo(Map.of("STALLED", 1L));
+            await().until(() -> d.followers().getCloses().equals(Map.of("STALLED", 1L)));
             assertThat(main.getRegistered().getAckTimeouts()).isZero();
             assertThat(copyB.getStored()).containsExactly("1 first");
             assertThat(copyC.getStored()).isEmpty();
