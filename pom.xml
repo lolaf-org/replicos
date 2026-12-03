@@ -7,7 +7,7 @@
     <version>0.9.1-SNAPSHOT</version>
     <packaging>pom</packaging>
 
-    <name>Replicos Parent</name>
+    <name>Replicos</name>
     <description>
         Low-latency replication of an application's data from a leader JVM to its followers over TCP, allocating
         nothing on the write path: streams of records, snapshots to catch a follower up, writes that wait for the

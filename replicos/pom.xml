@@ -8,7 +8,7 @@
     </parent>
     <artifactId>replicos</artifactId>
 
-    <name>Replicos</name>
+    <name>Replicos lib</name>
     <description>
         Low-latency replication of an application's data from a leader JVM to its followers over TCP, allocating
         nothing on the write path: streams of records, snapshots to catch a follower up, writes that wait for the
