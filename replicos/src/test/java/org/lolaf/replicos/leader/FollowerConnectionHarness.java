@@ -44,6 +44,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static org.awaitility.Awaitility.await;
@@ -59,6 +61,7 @@ abstract class FollowerConnectionHarness {
     static final long LEADERSHIP = 41;
     static final int MESSAGE_BYTES = 1_000;
     private static final ByteBuffer NO_PROOF = ByteBuffer.allocate(0);
+    private static final Pattern POSITION = Pattern.compile(" pos=(\\d+) ");
     final IOSession ioSession;
     final RecordingHandler sent;
     /**
@@ -329,6 +332,14 @@ abstract class FollowerConnectionHarness {
 
     List<Long> snapshotPositions() {
         return sent.frames.stream().filter(frame -> frame.startsWith("SNAPSHOT_RECORD"))
-                .map(frame -> Long.parseLong(frame.replaceAll(".* pos=(\\d+) .*", "$1"))).collect(Collectors.toList());
+                .map(FollowerConnectionHarness::positionOf).collect(Collectors.toList());
+    }
+
+    private static long positionOf(String frame) {
+        Matcher position = POSITION.matcher(frame);
+        if (!position.find()) {
+            throw new AssertionError("No position in " + frame);
+        }
+        return Long.parseLong(position.group(1));
     }
 }

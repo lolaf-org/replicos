@@ -34,9 +34,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class ThroughNetworkThreadAnswerSender implements AnswerSender, ByteFrameHandler, Runnable {
 
     private static final int CAPACITY = 64 << 10;
-    private static final int ANSWER = 0;
-    private static final int KEY_CONFIRMATION = 1;
-    private static final int STOP = 2;
+    private static final int ANSWER_TYPE = 0;
+    private static final int KEY_CONFIRMATION_TYPE = 1;
+    private static final int STOP_TYPE = 2;
     private static final ByteBuffer NO_BYTES = ByteBuffer.allocate(0);
 
     private final IOSession ioSession;
@@ -60,7 +60,7 @@ final class ThroughNetworkThreadAnswerSender implements AnswerSender, ByteFrameH
     @Override
     public void sendKeyConfirmation(ByteBuffer frame, int length, FrameCipher sealer) {
         nextSealer = sealer;
-        queue(KEY_CONFIRMATION, frame, length);
+        queue(KEY_CONFIRMATION_TYPE, frame, length);
     }
 
     @Override
@@ -74,13 +74,13 @@ final class ThroughNetworkThreadAnswerSender implements AnswerSender, ByteFrameH
 
     @Override
     public void send(ByteBuffer frame, int length) {
-        queue(ANSWER, frame, length);
+        queue(ANSWER_TYPE, frame, length);
     }
 
     @Override
     public void stopAfterAnswers(Deadline flush) {
         stopFlush = flush;
-        queue(STOP, NO_BYTES, 0);
+        queue(STOP_TYPE, NO_BYTES, 0);
     }
 
     private void queue(int type, ByteBuffer frame, int length) {
@@ -107,14 +107,14 @@ final class ThroughNetworkThreadAnswerSender implements AnswerSender, ByteFrameH
 
     @Override
     public void onFrame(int type, ByteBuffer buffer, int index, int length) {
-        if (type == STOP) {
+        if (type == STOP_TYPE) {
             ioSession.stop(stopFlush);
             return;
         }
         ByteBuffer frame = ioSession.borrow(length + WireFormat.TAG_BYTES);
         FrameEncoder.copy(buffer, index, frame, 0, length);
         ioSession.send(frame.position(sealer.seal(frame, 0, length)), true);
-        if (type == KEY_CONFIRMATION) {
+        if (type == KEY_CONFIRMATION_TYPE) {
             sealer = nextSealer;
         }
     }

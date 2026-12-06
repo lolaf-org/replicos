@@ -38,6 +38,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -424,15 +425,15 @@ class TestReplicationLog {
     @Test
     void aClosedGatingReaderIsNeverDropped() {
         ReplicationLog small = new ReplicationLog(1024);
-        ReplicationLog.Reader reader = small.newReader(true, () -> {
-            throw new AssertionError("dropped once closed");
-        });
+        AtomicBoolean dropped = new AtomicBoolean();
+        ReplicationLog.Reader reader = small.newReader(true, () -> dropped.set(true));
 
         reader.close();
 
         for (int i = 0; i < 100; i++) {
             small.append(TestingLogFragments.entry(record, 1, i, message(MESSAGE)), wait);
         }
+        assertThat(dropped).as("dropped once closed").isFalse();
     }
 
     @Test

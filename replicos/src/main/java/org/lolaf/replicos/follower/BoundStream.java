@@ -194,7 +194,7 @@ final class BoundStream implements ReplicaStream {
         discardAssembledPayload();
         discardPending();
         snapshotRecordCount = 0;
-        sink.snapshotBegin(fromPosition, state, stateIndex, stateLength);
+        replicaSink().snapshotBegin(fromPosition, state, stateIndex, stateLength);
         return true;
     }
 
@@ -204,12 +204,12 @@ final class BoundStream implements ReplicaStream {
     boolean snapshotRecord(byte contentType, long position, ByteBuffer receiveBuffer, int payloadIndex,
                            int payloadLength, byte fragmentFlags) {
         if (fragmentFlags != 0 || assembling) {
-            if (!assemble(sink, contentType, RecordFlag.NONE, position, receiveBuffer, payloadIndex, payloadLength,
-                    fragmentFlags, SNAPSHOT_RECORD)) {
+            if (!assemble(replicaSink(), contentType, RecordFlag.NONE, position, receiveBuffer, payloadIndex,
+                    payloadLength, fragmentFlags, SNAPSHOT_RECORD)) {
                 return false;
             }
         } else {
-            sink.snapshotRecord(contentType, position, receiveBuffer, payloadIndex, payloadLength);
+            replicaSink().snapshotRecord(contentType, position, receiveBuffer, payloadIndex, payloadLength);
         }
         if (!FrameFlag.MORE_FRAGMENTS.isSet(fragmentFlags)) {
             snapshotRecordCount++;
@@ -227,10 +227,15 @@ final class BoundStream implements ReplicaStream {
         if (snapshotRecordCount != recordCount) {
             return false;
         }
-        sink.writePending();
-        sink.snapshotEnd(state, stateIndex, stateLength);
+        ReplicaSink replica = replicaSink();
+        replica.writePending();
+        replica.snapshotEnd(state, stateIndex, stateLength);
         inSync = true;
         return true;
+    }
+
+    private ReplicaSink replicaSink() {
+        return Objects.requireNonNull(sink, () -> "No snapshot reaches " + streamName + ", which is not replicated here");
     }
 
     void writePending() {
