@@ -14,6 +14,7 @@
     </description>
 
     <properties>
+        <sonar.skip>true</sonar.skip>
         <automatic.module.name>org.lolaf.replicos.examples</automatic.module.name>
     </properties>
 

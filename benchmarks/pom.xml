@@ -15,6 +15,7 @@
     </description>
 
     <properties>
+        <sonar.skip>true</sonar.skip>
         <automatic.module.name>org.lolaf.replicos.benchmarks</automatic.module.name>
         <hdrhistogram.version>2.2.2</hdrhistogram.version>
         <bouncycastle.version>1.87</bouncycastle.version>
