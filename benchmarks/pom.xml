@@ -19,8 +19,8 @@
         <automatic.module.name>org.lolaf.replicos.benchmarks</automatic.module.name>
         <hdrhistogram.version>2.2.2</hdrhistogram.version>
         <bouncycastle.version>1.87</bouncycastle.version>
-        <bouncycastle-lts.version>2.73.13</bouncycastle-lts.version>
-        <corretto-crypto-provider.version>2.5.0</corretto-crypto-provider.version>
+        <bouncycastle-lts.version>2.73.14</bouncycastle-lts.version>
+        <corretto-crypto-provider.version>2.6.0</corretto-crypto-provider.version>
     </properties>
 
     <dependencies>
