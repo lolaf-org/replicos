@@ -33,7 +33,7 @@
         <maven.compiler.release>11</maven.compiler.release>
 
         <ringos.version>0.9.4</ringos.version>
-        <betty.version>0.9.6</betty.version>
+        <betty.version>0.9.7</betty.version>
 
         <surefire.argLine.project>
             -XX:ContendedPaddingWidth=64

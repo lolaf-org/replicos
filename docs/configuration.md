@@ -15,7 +15,7 @@ What both roles read. Give every node of a cluster the same log capacity, encryp
 | `logCapacity` | 16 MiB | off-heap bytes of each lane's log, a power of two; the longest payload is half of it |
 | `encryption` | disabled | `ReplicationEncryptionSettings`, [below](#encryption-replicationencryptionsettings) |
 | `catchUp` | `CatchUp.fullCopy()` | what a follower missing history is sent, see [how-it-works.md](how-it-works.md#6-failover-divergence-and-the-catchup-settings) |
-| `selectStrategy` | betty's `WakeupSelectStrategy`, 10 ms | how the network threads wait |
+| `selectStrategy` | betty's `WakeupSelectStrategy`, 10 ms | how the network threads wait; between hosts, betty's [`BusyPollSelectStrategy`](https://betty.lolaf.org/select-strategies/#busypollselectstrategy) spares the network card's interrupt |
 | `clock` | `ReplicationClock.SYSTEM` | where the replication reads the time; a test can control it |
 | `metrics` | `ReplicationMetrics.NONE` | the latency recorders, see the README's Monitoring |
 
