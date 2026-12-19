@@ -21,6 +21,7 @@ import org.lolaf.replicos.ReplicaStream;
 import org.lolaf.replicos.journal.Journal;
 import org.lolaf.replicos.journal.JournalCopy;
 import org.lolaf.replicos.spi.RecordFlag;
+import org.lolaf.replicos.spi.StreamReplicationMode;
 import org.lolaf.replicos.testkit.TestingKeyExchanges;
 import org.lolaf.replicos.wire.CloseReason;
 import org.lolaf.replicos.wire.FrameDecoder;
@@ -479,6 +480,42 @@ class TestLeaderConnection extends LeaderConnectionHarness {
     @Test
     void anotherModesRecordIsAcknowledgedAsAppliedOnly() {
         streaming();
+
+        read(record(EPOCH, 0, 0, 2, ""), heartbeat());
+
+        assertThat(sent.frames).singleElement().asString().startsWith("ACK epoch=7 applied=0");
+    }
+
+    @Test
+    void anAsyncStreamsRecordIsAcknowledgedOnlyWhenTheLeaderAsks() {
+        read(welcome(EPOCH, WireFormat.NO_RESUME), stream(0, MAIN), announced(1));
+        sent.frames.clear();
+
+        read(record(EPOCH, 0, 0, 2, ""));
+        assertThat(sent.frames).isEmpty();
+
+        read(record(EPOCH, 48, 0, 3, ""), heartbeat());
+        assertThat(sent.frames).singleElement().asString().startsWith("ACK epoch=7 applied=48");
+    }
+
+    @Test
+    void aSyncStreamsRecordIsAcknowledgedUnaskedWithTheAsyncOnesBeforeIt() {
+        replica.configure("sync");
+        read(welcome(EPOCH, WireFormat.NO_RESUME), stream(0, MAIN),
+                stream(1, "sync", StreamReplicationMode.SYNC_APPLIED, "leader-storage"), announced(2));
+        sent.frames.clear();
+
+        read(record(EPOCH, 0, 0, 2, ""));
+        read(record(EPOCH, 48, 1, 1, ""));
+
+        assertThat(sent.frames).singleElement().asString().startsWith("ACK epoch=7 applied=48");
+    }
+
+    @Test
+    void aStreamAnnouncedAgainAsSyncIsAcknowledgedUnaskedFromThenOn() {
+        read(welcome(EPOCH, WireFormat.NO_RESUME), stream(0, MAIN), announced(1));
+        read(stream(0, MAIN, StreamReplicationMode.SYNC_APPLIED, "leader-storage"));
+        sent.frames.clear();
 
         read(record(EPOCH, 0, 0, 2, ""));
 

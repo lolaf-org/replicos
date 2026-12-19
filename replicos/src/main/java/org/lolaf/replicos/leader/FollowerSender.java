@@ -36,12 +36,13 @@ import java.util.function.LongSupplier;
 /**
  * The thread streaming the log to one follower's connection: it reads as many records as fit straight into a batch
  * behind room for their headers, sends it, then a {@link SnapshotSender snapshot} chunk if one is in progress. It
- * sends a heartbeat when it sent nothing for a heartbeat interval, and closes a follower that owes an ack and stays
- * silent for the stall timeout.
+ * sends a heartbeat when it sent nothing for a heartbeat interval or {@link AckRequests asks for an ack}, and closes a
+ * follower that owes an ack and stays silent for the stall timeout.
  */
 final class FollowerSender {
 
     private static final long NOT_HOLDING = Long.MIN_VALUE;
+    private static final int ACK_REQUEST_ROOM = FrameEncoder.fixedBytes(FrameType.HEARTBEAT) + WireFormat.TAG_BYTES;
 
     private final FollowerConnection connection;
     private final StreamRegistry streams;
@@ -55,6 +56,7 @@ final class FollowerSender {
     private final BatchBuffers batches;
     private final SnapshotSender snapshots;
     private final StreamAnnouncer announcer;
+    private final AckRequests ackRequests;
     private final Consumer<Runnable> launcher;
     private @Nullable ReplicationLog replicationLog;
     private ReplicationLog.@Nullable Reader reader;
@@ -94,10 +96,11 @@ final class FollowerSender {
         this.acks = acks;
         this.launcher = launcher;
         this.batches = new BatchBuffers(ioSession, settings.getSendBuffers(),
-                WireFormat.bufferBytes(maxRecordFrameBytes + WireFormat.TAG_BYTES), stats);
+                WireFormat.bufferBytes(maxRecordFrameBytes + WireFormat.TAG_BYTES + ACK_REQUEST_ROOM), stats);
+        this.ackRequests = new AckRequests(settings, clock);
         this.snapshots = new SnapshotSender(connection, streams, syncs, batches, stats, nodeEpoch, clock,
                 catchUp, maxRecordFrameBytes, settings.getSnapshotChunkBytes());
-        this.announcer = new StreamAnnouncer(connection, streams, syncs, snapshots);
+        this.announcer = new StreamAnnouncer(connection, streams, syncs, snapshots, ackRequests);
     }
 
     void start(ReplicationLog replicationLog, ReplicationLog.Reader reader, FrameCipher sealer) {
@@ -128,6 +131,14 @@ final class FollowerSender {
     }
 
     /**
+     * A write waits for the ack of an {@code ASYNC} record. Any thread.
+     */
+    void ackAwaited(long offset) {
+        ackRequests.ackAwaited(offset);
+        idleStrategy.wakeup();
+    }
+
+    /**
      * Sends the held records at once: a write waits for acks, or the connection closes, or the leader hands over.
      */
     void endHold() {
@@ -154,8 +165,9 @@ final class FollowerSender {
 
     /**
      * Fills {@code dst} from index 0, up to its limit, once streaming, with what the follower has not received: the
-     * streams it does not know yet, then records until the next one does not fit. A record of a stream registered
-     * after this fill began is left for the next one, behind that stream's announcement.
+     * streams it does not know yet, then records until the next one does not fit, then a request for their ack if one
+     * is due. A record of a stream registered after this fill began is left for the next one, behind that stream's
+     * announcement.
      *
      * @return the bytes filled
      */
@@ -166,9 +178,14 @@ final class FollowerSender {
         }
         int limit = dst.limit();
         // every frame then fits with its tag after it
-        dst.limit(limit - sealer.getTagBytes());
+        dst.limit(limit - sealer.getTagBytes() - ACK_REQUEST_ROOM);
         try {
             int filled = fillBatchUpToLimit(dst);
+            dst.limit(limit);
+            if (ackRequests.isDue(filledRecordOffset)) {
+                ackRequests.requested(filledRecordOffset);
+                filled += heartbeatFrame(dst, filled);
+            }
             if (filled > 0) {
                 streamStarted = true;
             }
@@ -179,7 +196,10 @@ final class FollowerSender {
     }
 
     private int fillBatchUpToLimit(ByteBuffer dst) {
-        acks.onFill(replicationLog.getTailOffset(), reader.getOffset(), reader.getRecordOffset());
+        ackRequests.onFill();
+        if (ackRequests.isFillAckedAtOnce()) {
+            acks.onFill(replicationLog.getTailOffset(), reader.getOffset(), reader.getRecordOffset());
+        }
         long currentEpoch = nodeEpoch.getAsLong();
         int filled = announcer.announce(dst, currentEpoch, sealer);
         int announced = announcer.getNextToAnnounce();
@@ -206,23 +226,35 @@ final class FollowerSender {
             }
             filledRecordOffset = reader.getRecordOffset();
             acks.onRecordRead(filledRecordOffset, reader.getOffset());
+            ackRequests.onRecordFilled(streamKey, filledRecordOffset);
             int frameLength = FrameEncoder.recordHeader(dst, filled, currentEpoch, filledRecordOffset, body);
             filled += sealer.seal(dst, filled, frameLength);
+            if (ackRequests.isDueWithinBatch(filledRecordOffset) && dst.limit() - filled >= ACK_REQUEST_ROOM) {
+                ackRequests.requestedWithinBatch(filledRecordOffset);
+                filled += heartbeatFrame(dst, filled);
+            }
         }
         sentOffset = reader.getOffset();
         return filled;
     }
 
     /**
-     * Fills {@code dst} from index 0 with a heartbeat, when nothing was sent for a heartbeat interval.
+     * Fills {@code dst} from index 0 with a heartbeat, when nothing was sent for a heartbeat interval or the last
+     * records sent are left unacked.
      *
      * @return the bytes filled, 0 when no heartbeat is due
      */
     int heartbeatIfDue(ByteBuffer dst, long nowNanos) {
-        if (nowNanos - lastSendNanos < heartbeatIntervalNanos) {
+        if (lastSentRecordOffset > acks.getAppliedOffset() && ackRequests.isDue(lastSentRecordOffset)) {
+            ackRequests.requested(lastSentRecordOffset);
+        } else if (nowNanos - lastSendNanos < heartbeatIntervalNanos) {
             return 0;
         }
-        return sealer.seal(dst, 0, FrameEncoder.heartbeat(dst, 0, nodeEpoch.getAsLong(), replicationLog.getTailOffset()));
+        return heartbeatFrame(dst, 0);
+    }
+
+    private int heartbeatFrame(ByteBuffer dst, int index) {
+        return sealer.seal(dst, index, FrameEncoder.heartbeat(dst, index, nodeEpoch.getAsLong(), replicationLog.getTailOffset()));
     }
 
     void startPendingSnapshot() {
@@ -346,6 +378,7 @@ final class FollowerSender {
 
     private boolean sendLiveBatch() {
         ByteBuffer batch = batches.take();
+        long coveredBefore = ackRequests.getCoveredOffset();
         int filled = fillBatch(batch);
         if (filled == 0 && connection.getState() == FollowerConnection.State.STREAMING) {
             filled = heartbeatIfDue(batch, clock.nanoTime());
@@ -360,14 +393,16 @@ final class FollowerSender {
                 owedSinceNanos = clock.nanoTime();
             }
             lastSentRecordOffset = filledRecordOffset;
-            acks.onSent(filledRecordOffset);
+            if (ackRequests.getCoveredOffset() > coveredBefore) {
+                acks.onSent(ackRequests.getCoveredOffset());
+            }
         }
         batches.send(batch, filled);
         return true;
     }
 
     /**
-     * Owing an ack and silent for the stall timeout: a slow follower still acks each read, a hung one does not.
+     * Owing an ack and silent for the stall timeout: a slow follower still acks, a hung one does not.
      */
     private boolean isStalled(long nowNanos) {
         return stallTimeoutNanos > 0 && lastSentRecordOffset > acks.getAppliedOffset()

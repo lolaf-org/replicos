@@ -30,6 +30,7 @@ What both roles read. Give every node of a cluster the same log capacity, encryp
 | `heartbeatInterval` | 1 s | how often an idle leader tells its followers where its log ends |
 | `followerStallTimeout` | 10 s | how long a follower owing an ack may stay silent before it is dropped; zero never drops |
 | `asyncBatchDelay` | 0 | how long the records no write waits for may be held, to send them in fewer, larger writes |
+| `asyncAckInterval` | 1 ms | how often a follower is asked to ack the records of `ASYNC` streams; zero asks in every batch |
 | `sendBuffers` | 4 | send buffers per follower lane, a power of two; more help a follower far away |
 | `snapshotChunkBytes` | 64 KiB | the most bytes of a snapshot sent between two batches of the lane's other records |
 | `senderIdleStrategy` | `BackoffIdleStrategy` | how each sender thread waits for records to send |

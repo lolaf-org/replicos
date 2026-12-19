@@ -86,6 +86,15 @@ public class LeaderSettings {
     @NonNull
     Duration asyncBatchDelay = Duration.ZERO;
     /**
+     * How often the leader asks a follower to ack the records of {@code ASYNC} streams, which no write waits for: an
+     * ack per read would cost both sides CPU. The leader sees such a follower fall behind up to the interval later. An
+     * {@link StreamWriter#awaitAck} asks at once. Never longer than {@link #heartbeatInterval}, nor than half of
+     * {@link #followerStallTimeout}. Zero asks in every batch.
+     */
+    @Builder.Default
+    @NonNull
+    Duration asyncAckInterval = Duration.ofMillis(1);
+    /**
      * The send buffers per follower lane, a power of two of at least 2; with all of them in flight the sender waits
      * for one. More help a follower far away.
      */

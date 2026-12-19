@@ -64,6 +64,7 @@ Each takes `-p name=VALUE[,VALUE...]`; the values name themselves in the results
 | `encryption` | `CLEAR`, `AES_GCM_128`, `AES_GCM_256`, `CHACHA20_POLY1305`, `AES_CTR_HMAC_SHA256`, `CHACHA20_HMAC_SHA256` |
 | `provider` | `PROVIDER_JDK`, `PROVIDER_CORRETTO`, `PROVIDER_BC`, `PROVIDER_BC_LTS` |
 | `asyncBatchDelay` | `BATCH_DELAY_0` (the default), `BATCH_DELAY_50_US`, `BATCH_DELAY_200_US`: `LeaderSettings.asyncBatchDelay`; `ReplicationLoadBenchmark` only |
+| `asyncAckInterval` | `ACK_INTERVAL_0` (asked in every batch), `ACK_INTERVAL_1_MS` (the default): `LeaderSettings.asyncAckInterval`; `ReplicationLoadBenchmark` only |
 | `streams`, `lanes`, `rate`, `writingTime` | `ReplicationLoadBenchmark` only |
 
 ## Caveats

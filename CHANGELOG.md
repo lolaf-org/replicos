@@ -11,6 +11,14 @@ matching `[x.y.z]:` link definition at the foot of the file.
 
 ## [Unreleased]
 
+### Changed
+
+- **Replicating `ASYNC` streams uses less CPU on the leader and on the follower.** A follower no longer acknowledges
+  every read of their records, but once per `LeaderSettings.asyncAckInterval`, 1 ms by default: you may see a follower
+  that stopped applying up to that much later. The lag and ack latency metrics stay as precise, with fewer samples.
+  `Duration.ZERO` asks in every batch. Nothing changes for the `SYNC` modes. Update both nodes together: a 0.9.0 leader
+  drops a newer follower of its `ASYNC` streams as stalled.
+
 ## [0.9.0] - 2026-11-30
 
 Initial release.

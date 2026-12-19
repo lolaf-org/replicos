@@ -340,14 +340,19 @@ The leader sends the lane's log in order as RECORD frames, each with its log off
 - **`RESET`.** The stream starts over at this record. It ends a snapshot of the stream in progress, and the follower
   hands the record to the sink flagged, which discards its copy before applying it.
 
-With nothing to send, the leader sends a **HEARTBEAT** carrying its log tail offset.
+With nothing to send, the leader sends a **HEARTBEAT** carrying its log tail offset. It also sends one to ask for an
+acknowledgement; see below.
 
 ## Acknowledgements
 
 - **ACK** carries the offset of the last record the follower applied (handed to the application and written), whether
   the lane is in sync, and the writes it accepted but has not made durable yet, for the leader's monitoring. The
-  follower sends one at the end of every read that brought records, a heartbeat or a snapshot's end, so a write
-  waiting on it costs one round trip, not a timer.
+  follower sends one at the end of every read that brought records of a stream not announced `ASYNC`, a heartbeat or a
+  snapshot's end, or after which the lane turned in sync or out of it, so a write waiting on it costs one round trip,
+  not a timer.
+- **On request.** Records of streams announced `ASYNC` are acknowledged only when the leader asks, with a HEARTBEAT
+  behind them: once per interval it chooses, at once when its application waits for the record, and at least every
+  64 KiB, so that a slow follower is not taken for a hung one.
 - **RECEIVED** carries the offset of the last record the follower holds in memory, sent before it writes them, for
   `SYNC_RECEIVED`.
 - **What waits.** An append of a `SYNC_APPLIED` stream waits for an ACK at or past its offset, of a `SYNC_RECEIVED`
