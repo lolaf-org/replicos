@@ -33,7 +33,7 @@ What both roles read. Give every node of a cluster the same log capacity, encryp
 | `asyncAckInterval` | 1 ms | how often a follower is asked to ack the records of `ASYNC` streams; zero asks in every batch |
 | `sendBuffers` | 4 | send buffers per follower lane, a power of two; more help a follower far away |
 | `snapshotChunkBytes` | 64 KiB | the most bytes of a snapshot sent between two batches of the lane's other records |
-| `senderIdleStrategy` | `BackoffIdleStrategy` | how each sender thread waits for records to send |
+| `senderIdleStrategy` | `BackoffIdleStrategy` | how each sender thread waits for records to send; `new BackoffIdleStrategy(0, 0, 50_000, 1_000_000)` sleeps at once, which uses less CPU but slows appends at high rates |
 | `ackIdleStrategy` | `BackoffIdleStrategy` | how `awaitAck` waits, on the appending thread |
 | `syncFollowers` | every follower | the node ids a `SYNC` append waits for; the others replicate as if `ASYNC` |
 
