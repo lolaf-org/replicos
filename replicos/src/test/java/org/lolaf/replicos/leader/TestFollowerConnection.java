@@ -265,7 +265,8 @@ class TestFollowerConnection extends FollowerConnectionHarness {
         stream("other").append("");
         connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", 0, LEADERSHIP, -1, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
 
-        fill(FrameEncoder.bytesWith(FrameType.STREAM, "main", "leader-storage"));
+        int ackRequestRoom = FrameEncoder.fixedBytes(FrameType.HEARTBEAT) + WireFormat.TAG_BYTES;
+        fill(FrameEncoder.bytesWith(FrameType.STREAM, "main", "leader-storage") + ackRequestRoom);
         assertThat(sent.frames).last().asString().startsWith("STREAM epoch=7 key=0 ");
         fill();
 

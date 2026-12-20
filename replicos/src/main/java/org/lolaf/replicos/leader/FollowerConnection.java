@@ -33,6 +33,7 @@ import org.lolaf.replicos.log.ReplicationLog;
 import org.lolaf.replicos.log.ReplicationLogs;
 import org.lolaf.replicos.spi.ReplicationClock;
 import org.lolaf.replicos.spi.StreamAnswer;
+import org.lolaf.replicos.spi.StreamReplicationMode;
 import org.lolaf.replicos.wire.*;
 import org.lolaf.ringos.Deadline;
 
@@ -285,6 +286,17 @@ public final class FollowerConnection implements FrameHandler {
 
     void wakeSender(int streamKey) {
         sender.wakeupForRecord(streamKey);
+    }
+
+    /**
+     * A write waits for the ack of the stream's record at {@code offset}. The writing thread's.
+     */
+    void ackAwaited(int streamKey, long offset) {
+        if (syncFollower && carries(streamKey)
+                && streams.get(streamKey).getReplicationMode() == StreamReplicationMode.ASYNC) {
+            sender.ackAwaited(offset);
+        }
+        endSenderHold();
     }
 
     void endSenderHold() {

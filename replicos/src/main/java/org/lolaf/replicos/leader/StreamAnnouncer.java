@@ -35,6 +35,7 @@ final class StreamAnnouncer {
     private final StreamSyncs syncs;
     private final SnapshotSender snapshots;
     private final Queue<Integer> streamsToAnnounceAgain;
+    private final AckRequests ackRequests;
     /**
      * The next stream key to announce, every key below it announced.
      */
@@ -44,8 +45,9 @@ final class StreamAnnouncer {
     private boolean streamsAnnounced;
 
     StreamAnnouncer(FollowerConnection connection, StreamRegistry streams, StreamSyncs syncs,
-                    SnapshotSender snapshots) {
+                    SnapshotSender snapshots, AckRequests ackRequests) {
         this.streamsToAnnounceAgain = new ConcurrentLinkedQueue<>();
+        this.ackRequests = ackRequests;
         this.connection = connection;
         this.streams = streams;
         this.syncs = syncs;
@@ -109,6 +111,7 @@ final class StreamAnnouncer {
         }
         syncs.announced(stream.getKey());
         connection.leftSync(stream.getKey());
+        ackRequests.onStreamAnnounced(stream.getKey(), replication.getMode());
         return sealer.seal(dst, index, FrameEncoder.stream(dst, index, currentEpoch, stream.getKey(),
                 replication.getMode(), name, replication.getStorageIdentity()));
     }

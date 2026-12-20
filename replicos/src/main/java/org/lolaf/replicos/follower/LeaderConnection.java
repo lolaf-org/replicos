@@ -41,8 +41,9 @@ import java.util.function.ObjIntConsumer;
 
 /**
  * One connection to the leader, for one of its replication lanes: the handshake, then the leader's frames for the
- * lane's streams applied to the {@link FollowerStreams}, all on the connection's IO thread. Every frame read is
- * acknowledged at the end of the read, so a {@code SYNC} send on the leader waits one round trip, not a timer.
+ * lane's streams applied to the {@link FollowerStreams}, all on the connection's IO thread. What a read brought is
+ * acknowledged at its end, so a {@code SYNC} send on the leader waits one round trip, not a timer; records of
+ * {@code ASYNC} streams alone wait for the leader's next heartbeat, which asks for their ack.
  *
  * <p>A frame from another epoch than the leader's WELCOME closes the connection: the leader it came from is not the
  * one this stream follows.
@@ -318,7 +319,7 @@ public final class LeaderConnection implements FrameHandler {
             return;
         }
         recordsRead++;
-        ackDue = true;
+        ackDue |= !followerStreams.isAsync(lane, streamKey);
     }
 
     @Override
@@ -448,11 +449,10 @@ public final class LeaderConnection implements FrameHandler {
         if (state == State.STREAMING) {
             bindStreamsAgain();
         }
-        if (!ackDue || state != State.STREAMING) {
-            return;
+        if (state == State.STREAMING && (ackDue || followerStreams.isLaneInSync(lane) != ackedInSync)) {
+            ackDue = false;
+            sendAck(false);
         }
-        ackDue = false;
-        sendAck(false);
     }
 
     /**

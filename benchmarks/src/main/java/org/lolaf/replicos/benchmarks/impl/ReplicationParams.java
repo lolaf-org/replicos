@@ -125,4 +125,17 @@ public class ReplicationParams {
 
         private final Duration delay;
     }
+
+    /**
+     * How often the leader asks for the acks of {@code ASYNC} records, zero for in every batch; see
+     * {@code LeaderSettings.asyncAckInterval}.
+     */
+    @Getter
+    @RequiredArgsConstructor
+    public enum AsyncAckInterval {
+        ACK_INTERVAL_0(Duration.ZERO),
+        ACK_INTERVAL_1_MS(Duration.ofMillis(1));
+
+        private final Duration interval;
+    }
 }

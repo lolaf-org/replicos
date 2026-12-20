@@ -256,7 +256,7 @@ class TestFollowerConnectionEncryption extends FollowerConnectionHarness {
         fill();
 
         assertThat(sent.frames).anyMatch(frame -> frame.startsWith("STREAM ") && frame.contains("name=secret-journal"));
-        assertThat(sent.frames).last().asString().endsWith("pos=1 payload=" + ORDER_TEXT);
+        assertThat(sent.frames).anyMatch(frame -> frame.endsWith("pos=1 payload=" + ORDER_TEXT));
         assertThat(sentBytesContain("secret-journal")).as("the stream name on the socket").isFalse();
         assertThat(sentBytesContain("order-text")).as("a payload on the socket").isFalse();
     }
@@ -369,7 +369,7 @@ class TestFollowerConnectionEncryption extends FollowerConnectionHarness {
         quotes.appendPlaintext(QUOTE_TEXT);
         fill();
 
-        assertThat(sent.frames).last().asString().endsWith("pos=1 payload=" + QUOTE_TEXT);
+        assertThat(sent.frames).anyMatch(frame -> frame.endsWith("pos=1 payload=" + QUOTE_TEXT));
     }
 
     @ParameterizedTest

@@ -291,6 +291,16 @@ abstract class FollowerConnectionHarness {
         }, senderClock, keyExchange, new Followers(new TestingReplicationClock()));
     }
 
+    /**
+     * On {@link #senderClock}, without a sender thread: {@link #fill()} plays it.
+     */
+    FollowerConnection connectionFilledByHand(LeaderSettings.LeaderSettingsBuilder settings) {
+        return new FollowerConnection(ioSession, settings.heartbeatInterval(Duration.ofHours(1)).build(),
+                journal.getStreams(), journal.getLogs(), () -> EPOCH, LEADERSHIP, "leader-a", CatchUp.fullCopy(), stats,
+                loop -> {
+                }, senderClock, keyExchange, new Followers(new TestingReplicationClock()));
+    }
+
     private BackoffIdleStrategy countingIdles() {
         return new BackoffIdleStrategy() {
             @Override

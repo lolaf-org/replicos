@@ -91,6 +91,11 @@ sequenceDiagram
   often one record, one socket write. `LeaderSettings.asyncBatchDelay` lets it hold the records no write waits for,
   for up to that delay, so more go in one write: an `ASYNC` follower is then up to the delay further behind. A record
   of a stream a `SYNC` write waits for this follower on, or any `awaitAck`, sends what is held at once.
+- **Acks of `ASYNC` streams.** No write waits for them, so the follower sends one only when the leader asks: at most
+  every `LeaderSettings.asyncAckInterval`, 1 ms by default, and every 64 KiB of records, which spares both sides CPU. The
+  lag and the ack latency are timed on the records asked for, so they stay as precise; only a follower that stops
+  applying is seen up to the interval later. An `awaitAck` on an `ASYNC` stream asks at once. `SYNC` streams' records are
+  acked on every read.
 - A follower moves its **lane position**, the leadership and log offset of the last record it wrote, only after
   `writePending`, so it never claims more than its sinks hold. The lane position is kept in memory: see
   [section 5](#5-what-triggers-a-snapshot).

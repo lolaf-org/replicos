@@ -426,6 +426,14 @@ public final class FollowerStreams {
         return stream != null && stream.getLeaderMode() == StreamReplicationMode.SYNC_RECEIVED;
     }
 
+    /**
+     * Whether no write of the leader waits for this follower's acks of the stream.
+     */
+    boolean isAsync(int lane, int key) {
+        BoundStream stream = stream(lane, key);
+        return stream != null && stream.getLeaderMode() == StreamReplicationMode.ASYNC;
+    }
+
     private @Nullable BoundStream stream(int lane, int key) {
         BoundStream[] streams = streamsByKey;
         return key < streams.length && carries(lane, key) ? streams[key] : null;

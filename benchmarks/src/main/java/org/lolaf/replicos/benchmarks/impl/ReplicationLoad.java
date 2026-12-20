@@ -68,6 +68,8 @@ public class ReplicationLoad {
     CipherParams.CryptoProvider provider;
     @Param({"BATCH_DELAY_0"})
     ReplicationParams.AsyncBatchDelay asyncBatchDelay;
+    @Param({"ACK_INTERVAL_1_MS"})
+    ReplicationParams.AsyncAckInterval asyncAckInterval;
     private ReplicationPair pair;
     private BenchmarkStream[] written;
     private ByteBuffer payload;
@@ -102,6 +104,7 @@ public class ReplicationLoad {
                 .encryption(encryption.settings(provider.install()))
                 .leaderMetrics(leaderMetrics)
                 .asyncBatchDelay(asyncBatchDelay.getDelay())
+                .asyncAckInterval(asyncAckInterval.getInterval())
                 .start();
         written = new BenchmarkStream[streams.getCount()];
         for (int key = 0; key < written.length; key++) {

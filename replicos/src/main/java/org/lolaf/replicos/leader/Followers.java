@@ -232,7 +232,7 @@ public final class Followers {
         idle.reset();
         waiting.incrementAndGet();
         for (FollowerConnection connection : connections) {
-            connection.endSenderHold();
+            connection.ackAwaited(streamKey, offset);
         }
         try {
             while ((ack = ackOf(streamKey, offset, received, quorum, timeoutNanos, startNanos)) == null) {
