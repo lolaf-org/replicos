@@ -11,13 +11,21 @@ matching `[x.y.z]:` link definition at the foot of the file.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-20
+
 ### Changed
 
-- **Replicating `ASYNC` streams uses less CPU on the leader and on the follower.** A follower no longer acknowledges
-  every read of their records, but once per `LeaderSettings.asyncAckInterval`, 1 ms by default: you may see a follower
-  that stopped applying up to that much later. The lag and ack latency metrics stay as precise, with fewer samples.
-  `Duration.ZERO` asks in every batch. Nothing changes for the `SYNC` modes. Update both nodes together: a 0.9.0 leader
-  drops a newer follower of its `ASYNC` streams as stalled.
+- **Update the leader and its followers together.** When it sends without a pause, a 0.9.0 leader takes a 0.9.1 follower of
+  its `ASYNC` streams for a hung one, and drops it.
+- **Replicating `ASYNC` streams uses less CPU**, about 20 % less in our benchmark at 50,000 records per second, leader and
+  follower together. A follower no longer acknowledges every read of their records, but when the leader asks, every
+  `LeaderSettings.asyncAckInterval`, 1 ms by default. In exchange, followers run 2 to 3 µs further behind, and you may see
+  one that stopped applying up to 1 ms later. The lag and ack latency metrics have fewer samples. `Duration.ZERO` asks in
+  every batch, which gives up the saving.
+- **`SYNC` writes are faster**: waiting for a follower takes about 5 % less time in our benchmark, thanks to betty 0.9.8.
+- **betty is now 0.9.8, from 0.9.6, and ringos 0.9.4, from 0.9.2.** Between hosts, you can give
+  `ReplicationNodeBuilder.selectStrategy` betty's new `BusyPollSelectStrategy` for a lower latency; see
+  `docs/configuration.md`. betty 0.9.7 also fixes network threads that could freeze.
 
 ## [0.9.0] - 2026-11-30
 
@@ -76,5 +84,6 @@ Initial release.
   would send and records what the follower answers.
 - **Java 11 or later.**
 
-[Unreleased]: https://github.com/lolaf-org/replicos/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/lolaf-org/replicos/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/lolaf-org/replicos/releases/tag/v0.9.1
 [0.9.0]: https://github.com/lolaf-org/replicos/releases/tag/v0.9.0
