@@ -17,6 +17,7 @@ matching `[x.y.z]:` link definition at the foot of the file.
 
 - **A leader stopping while a follower was still being caught up no longer waits for its whole `handOver` deadline**, when the
   storage of a stream that follower needs has already stopped. That wait also delayed the hand over to the other followers.
+- **Closing a node from an interrupted thread no longer leaves connections open**, thanks to betty 0.9.9, from 0.9.8.
 
 ## [0.9.1] - 2026-12-20
 
