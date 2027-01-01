@@ -11,6 +11,13 @@ matching `[x.y.z]:` link definition at the foot of the file.
 
 ## [Unreleased]
 
+## [0.9.2] - 2027-01-01
+
+### Fixed
+
+- **A leader stopping while a follower was still being caught up no longer waits for its whole `handOver` deadline**, when the
+  storage of a stream that follower needs has already stopped. That wait also delayed the hand over to the other followers.
+
 ## [0.9.1] - 2026-12-20
 
 ### Changed
@@ -85,5 +92,6 @@ Initial release.
 - **Java 11 or later.**
 
 [Unreleased]: https://github.com/lolaf-org/replicos/compare/v0.9.1...HEAD
+[0.9.2]: https://github.com/lolaf-org/replicos/releases/tag/v0.9.2
 [0.9.1]: https://github.com/lolaf-org/replicos/releases/tag/v0.9.1
 [0.9.0]: https://github.com/lolaf-org/replicos/releases/tag/v0.9.0

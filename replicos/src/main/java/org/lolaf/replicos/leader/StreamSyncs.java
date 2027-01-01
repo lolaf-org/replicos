@@ -125,9 +125,12 @@ final class StreamSyncs {
     }
 
     boolean isSnapshotInProgress(int streamCount) {
+        return isAny(StreamSyncState.SNAPSHOT_PENDING, streamCount) || isAny(StreamSyncState.SNAPSHOT_SENT, streamCount);
+    }
+
+    boolean isAny(StreamSyncState state, int streamCount) {
         for (int key = 0; key < streamCount; key++) {
-            StreamSyncState state = get(key);
-            if (state == StreamSyncState.SNAPSHOT_PENDING || state == StreamSyncState.SNAPSHOT_SENT) {
+            if (get(key) == state) {
                 return true;
             }
         }

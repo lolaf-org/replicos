@@ -15,6 +15,9 @@
  */
 package org.lolaf.replicos.leader;
 
+import com.github.valfirst.slf4jtest.LoggingEvent;
+import com.github.valfirst.slf4jtest.TestLogger;
+import com.github.valfirst.slf4jtest.TestLoggerFactory;
 import org.junit.jupiter.api.Test;
 import org.lolaf.replicos.CatchUp;
 import org.lolaf.replicos.EncryptionMode;
@@ -738,6 +741,97 @@ class TestFollowerConnection extends FollowerConnectionHarness {
 
         assertThat(handedOver.get(5, TimeUnit.SECONDS)).isTrue();
         assertThat(sent.frames).last().asString().startsWith("CLOSE epoch=7 SHUTDOWN");
+    }
+
+    @Test
+    void aHandOverDoesNotWaitForASnapshotWhoseSourceStopped() throws Exception {
+        connection = senderRunningConnection();
+        JournalStream main = stream("main");
+        main.append("");
+        main.setReadable(false);
+        connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", 0, LEADERSHIP, -1, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
+        await().alias("the stream's announcement").until(() -> batchesSent.get() == 1);
+        answer(connection, 0, StreamAnswer.SNAPSHOT_NEEDED);
+        TestLogger log = TestLoggerFactory.getTestLogger(FollowerConnection.class);
+        int loggedBefore = log.getAllLoggingEvents().size();
+
+        CompletableFuture<Boolean> handedOver = CompletableFuture.supplyAsync(() -> handOver(Deadline.of(Duration.ofSeconds(30))));
+
+        assertThat(handedOver.get(5, TimeUnit.SECONDS)).isFalse();
+        List<LoggingEvent> logged = log.getAllLoggingEvents();
+        assertThat(logged.subList(loggedBefore, logged.size())).extracting(LoggingEvent::getFormattedMessage)
+                .anyMatch(message -> message.startsWith("Follower follower-b was still being caught up"));
+    }
+
+    @Test
+    void aHandOverSendsTheOtherStreamsRecordsBeforeGivingUpOnASnapshotWhoseSourceStopped() {
+        JournalStream main = stream("main");
+        JournalStream stopped = stream("stopped");
+        stopped.append("");
+        connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", 0, LEADERSHIP, -1, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
+        fill();
+        answer(connection, 0, StreamAnswer.REPLICATING);
+        answer(connection, 1, StreamAnswer.SNAPSHOT_NEEDED);
+        stopped.setReadable(false);
+        main.append("last");
+        long tail = journal.getLogs().get(0).closeAppends();
+
+        connection.getSender().startPendingSnapshot();
+        assertThat(connection.advanceHandOver(tail)).as("the last record is still to send").isTrue();
+        fill();
+
+        await().until(() -> {
+            connection.getSender().startPendingSnapshot();
+            return !connection.advanceHandOver(tail);
+        });
+        assertThat(sent.frames).last().asString().startsWith("RECORD").contains("key=0");
+    }
+
+    @Test
+    void aHandOverWaitsForTheSnapshotsItCanStillSend() {
+        JournalStream stopped = stream("stopped");
+        JournalStream main = stream("main");
+        stopped.append("");
+        main.append("");
+        connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", 0, LEADERSHIP, -1, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
+        fill();
+        answer(connection, 0, StreamAnswer.SNAPSHOT_NEEDED);
+        answer(connection, 1, StreamAnswer.SNAPSHOT_NEEDED);
+        stopped.setReadable(false);
+        long tail = journal.getLogs().get(0).closeAppends();
+
+        snapshot();
+        await().during(Duration.ofMillis(50)).until(() -> {
+            snapshot();
+            return connection.advanceHandOver(tail);
+        });
+        assertThat(connection.getSyncState(1)).isEqualTo(StreamSyncState.SNAPSHOT_SENT);
+        answer(connection, 1, StreamAnswer.REPLICATING);
+
+        await().until(() -> {
+            snapshot();
+            return !connection.advanceHandOver(tail);
+        });
+    }
+
+    @Test
+    void aSourceUnreadableOnlyBeforeTheHandOverStillHasItsSnapshotAwaited() {
+        JournalStream main = stream("main");
+        main.append("");
+        main.setReadable(false);
+        connection.onHello(EPOCH, WireFormat.VERSION, Journal.CLUSTER_ID, "follower-b", 0, LEADERSHIP, -1, 0, EncryptionMode.DISABLED, TestingKeyExchanges.NO_NONCE);
+        fill();
+        answer(connection, 0, StreamAnswer.SNAPSHOT_NEEDED);
+        connection.getSender().startPendingSnapshot();
+        main.setReadable(true);
+
+        long tail = journal.getLogs().get(0).closeAppends();
+
+        assertThat(connection.advanceHandOver(tail)).isTrue();
+        await().untilAsserted(() -> {
+            snapshot();
+            assertThat(connection.getSyncState(0)).isEqualTo(StreamSyncState.SNAPSHOT_SENT);
+        });
     }
 
     @Test

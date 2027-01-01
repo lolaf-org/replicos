@@ -234,7 +234,8 @@ sequenceDiagram
 on every lane, they hold the whole log: promote one of them. Each reports `ReplicaStream.isHandedOver()` on every
 stream it replicates, a flag kept in memory only: a follower restarted before its promotion reads false, as if it
 had not been handed over. It hands over to every follower at once, waiting within its deadline for one still
-catching up by snapshot. From then until the node leads again, an append throws `IllegalStateException`, so no write
+catching up by snapshot, unless the stream's storage has stopped: keep it readable until `handOver()` returns for
+that follower to be handed over too. From then until the node leads again, an append throws `IllegalStateException`, so no write
 lands after the followers were told they hold everything. Without it, after a crash, the promoted node holds what it
 had received, and anything the old leader wrote after that is lost to the new leadership.
 

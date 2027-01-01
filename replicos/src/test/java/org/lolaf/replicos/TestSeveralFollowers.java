@@ -456,6 +456,22 @@ class TestSeveralFollowers {
     }
 
     @Test
+    void aFollowerWhoseSnapshotCanNoLongerBeSentDoesNotDelayTheHandOverToTheOther() {
+        JournalStream main = journalA.add(MAIN, StreamReplicationMode.SYNC_APPLIED);
+        main.append("first");
+        a.lead(1, stop());
+        b.follow(addressA, epoch::get, stop());
+        await().until(() -> a.followers().countInSync() == 1);
+        main.setReadable(false);
+        c.follow(addressA, epoch::get, stop());
+        await().until(() -> a.followers().getLaneStatuses().stream().anyMatch(FollowerLaneStatus::isSnapshotInProgress));
+
+        CompletableFuture<Set<String>> handedOver = CompletableFuture.supplyAsync(() -> a.handOver(Deadline.of(Duration.ofSeconds(30))));
+
+        assertThat(handedOver).succeedsWithin(ACK_TIMEOUT).isEqualTo(Set.of("b"));
+    }
+
+    @Test
     void aFollowerGoneBeforeTheHandOverIsNotAmongThoseHandedOver() {
         aLeadsBothInSync();
         c.close(stop());

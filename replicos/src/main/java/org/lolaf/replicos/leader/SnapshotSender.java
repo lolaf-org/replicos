@@ -15,6 +15,7 @@
  */
 package org.lolaf.replicos.leader;
 
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.lolaf.replicos.CatchUp;
@@ -67,6 +68,8 @@ final class SnapshotSender {
     private final ByteBuffer streamState;
     private boolean catchUpMismatchLogged;
     private volatile boolean requested;
+    @Getter
+    private volatile boolean leftWithStoppedSources;
     private long retryAtNanos;
     private int streamKey;
     private @Nullable SnapshotSource source;
@@ -157,13 +160,16 @@ final class SnapshotSender {
      * @param snapshotOffset where the log reads next: the stream's records after it are skipped until the snapshot
      *                       ends
      * @param announcedKeys  the keys below it were announced
+     * @param logSent        appends are closed and every record was sent, so a source that cannot be read stopped for
+     *                       good
      */
-    void startPending(long snapshotOffset, int announcedKeys) {
+    void startPending(long snapshotOffset, int announcedKeys, boolean logSent) {
         if (isInProgress() || !requested && (retryAtNanos == Long.MAX_VALUE || clock.nanoTime() < retryAtNanos)) {
             return;
         }
         requested = false;
         retryAtNanos = Long.MAX_VALUE;
+        boolean anyUnreadable = false;
         for (int key = 0; key < announcedKeys && connection.isConnected(); key++) {
             // marked sent before it goes: the follower's REPLICATING may come back before the snapshot's last frame
             // is handed over
@@ -177,10 +183,12 @@ final class SnapshotSender {
                 requested = true;
                 return;
             }
+            anyUnreadable = true;
             // a stream registered but not yet readable, as on taking leadership: retried without holding the log
             retryAtNanos = clock.nanoTime() + SOURCE_RETRY_NANOS;
             syncs.compareAndSet(key, StreamSyncState.SNAPSHOT_SENT, StreamSyncState.SNAPSHOT_PENDING);
         }
+        leftWithStoppedSources = logSent && anyUnreadable && !syncs.isAny(StreamSyncState.SNAPSHOT_SENT, announcedKeys);
     }
 
     /**

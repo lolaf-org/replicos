@@ -535,6 +535,9 @@ public final class FollowerConnection implements FrameHandler {
             if (state != State.STREAMING) {
                 return false;
             }
+            if (sender.isLeftWithStoppedSources()) {
+                return false;
+            }
             if (sender.getSentOffset() < tail || syncs.isSnapshotInProgress(streams.count())) {
                 return true;
             }
@@ -556,8 +559,13 @@ public final class FollowerConnection implements FrameHandler {
      */
     boolean finishHandOver() {
         if (!handOverSent) {
-            log.warn("Follower {} was not sent every record before the deadline or its connection dropped: it will not"
-                    + " take over as handed over", followerId);
+            if (sender.isLeftWithStoppedSources()) {
+                log.warn("Follower {} was still being caught up when the streams stopped on this leader: it will not take"
+                        + " over as handed over", followerId);
+            } else {
+                log.warn("Follower {} was not sent every record before the deadline or its connection dropped: it will not"
+                        + " take over as handed over", followerId);
+            }
             if (markClosed()) {
                 stats.getCloses().disconnected();
             }

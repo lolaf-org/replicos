@@ -258,7 +258,17 @@ final class FollowerSender {
     }
 
     void startPendingSnapshot() {
-        snapshots.startPending(reader.getOffset(), announcer.getNextToAnnounce());
+        // before a source is asked whether it can be read: only an answer given once appends are closed is final
+        boolean logSent = replicationLog.isAppendsClosed() && reader.getOffset() == replicationLog.getTailOffset();
+        snapshots.startPending(reader.getOffset(), announcer.getNextToAnnounce(), logSent);
+    }
+
+    /**
+     * Everything the follower can still get was sent, and a snapshot it needs never will be, its source stopped before
+     * the hand over. Any thread.
+     */
+    boolean isLeftWithStoppedSources() {
+        return snapshots.isLeftWithStoppedSources();
     }
 
     boolean isSnapshotInProgress() {
