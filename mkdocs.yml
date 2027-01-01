@@ -1,0 +1,16 @@
+site_name: Replicos
+site_description: Real-time replication of a Java application's data from a leader JVM to its followers over TCP.
+repo_name: lolaf-org/replicos
+
+nav:
+  - Getting started:
+      - Overview: index.md
+      - examples.md
+  - Using replicos:
+      - how-it-works.md
+      - configuration.md
+  - Performance:
+      - benchmarks.md
+  - Reference:
+      - protocol.md
+      - API reference: https://javadoc.io/doc/org.lolaf.replicos/replicos

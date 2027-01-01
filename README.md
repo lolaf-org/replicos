@@ -4,6 +4,8 @@
 [![Maven Central](https://img.shields.io/maven-central/v/org.lolaf.replicos/replicos)](https://central.sonatype.com/artifact/org.lolaf.replicos/replicos)
 [![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=lolaf-org_replicos&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=lolaf-org_replicos)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE.txt)
+[![Documentation](https://img.shields.io/badge/docs-replicos.lolaf.org-blue.svg)](https://replicos.lolaf.org/)
+[![Javadoc](https://javadoc.io/badge2/org.lolaf.replicos/replicos/javadoc.svg)](https://javadoc.io/doc/org.lolaf.replicos/replicos)
 
 Replicates an application's data from a leader JVM to its followers over TCP, in real time: streams of records,
 snapshots to catch a follower up, writes that can wait for the followers' acknowledgements, and optional encryption.
